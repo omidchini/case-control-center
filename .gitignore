@@ -1,0 +1,10 @@
+card/
+sensors/
+settings.json
+.venv/
+__pycache__/
+*.jpg
+logs/
+toolchain/
+build/
+tests/kingston_fury_openrgb.bin

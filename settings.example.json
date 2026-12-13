@@ -1,0 +1,42 @@
+{
+  "sensors": {
+    "cpu": "Ryzen",
+    "gpu": "RX 7900 XTX",
+    "memory": "KF560C30",
+    "memory_modules": ["DIMM #0", "DIMM #1", "DIMM #2", "DIMM #3"],
+    "board": "NCT6687D",
+    "board_temperatures": {"system_temp": "System", "vrm_temp": "VRM MOS", "chipset_temp": "PCH",
+                           "socket_temp": "CPU Socket", "pcie_temp": "PCIe x1"},
+    "ssds": {"ssd_1_temp": "SN570", "ssd_2_temp": "WDS100T1X0E"},
+    "case_fans_back_to_front": {"BACK": "System Fan #2", "CENTER": "System Fan #4", "FRONT": "System Fan #1"},
+    "values": {}
+  },
+  "fans": {
+    "steer": false,
+    "curves": {"cpu_temp": [92, 95], "gpu_temp": [45, 60], "system_temp": [40, 48]}
+  },
+  "lights": {
+    "scene": "fury",
+    "openrgb": "C:\\Program Files\\OpenRGB\\OpenRGB.exe",
+    "devices": ["Kingston Fury", "Radeon", "MSI B650", "Blackwidow", "Basilisk", "Kraken", "Leviathan"],
+    "ram_device": "Kingston Fury",
+    "ram": {"effect": "Fury", "speed": 100, "colours": [[255, 2, 0], [255, 150, 60], [5, 0, 0], [25, 1, 0]]},
+    "zone_sizes": {"JRAINBOW1": 30},
+    "zone_pieces": {"JRAINBOW2": [["case top", 28], ["case bottom", 28], ["monitor bar", 35]]},
+    "right_to_left": ["case bottom", "monitor bar", "govee left"],
+    "govee_bars": "192.168.1.50",
+    "govee_pieces": [["govee left", 10], ["govee right", 10]],
+    "order": ["ram", "case top", "JRAINBOW1", "case bottom", "Radeon", "Leviathan", "Underglow Left", "Keyboard",
+              "Underglow Right", "Basilisk", "Kraken", "govee left", "monitor bar", "govee right"],
+    "openrgb_searches": ["Kingston Fury DDR5 DRAM", "ASUS TUF Radeon RX 7900 XTX Gaming OC", "MSI Mystic Light Common",
+                         "Razer Blackwidow V4", "Razer Basilisk V3", "HID LampArray Device", "Razer Leviathan V2 X"]
+  },
+  "screen": {"pictures": false, "log": false},
+  "weather": {"place": "Berlin", "latitude": 52.52, "longitude": 13.41},
+  "home": {
+    "url": "http://homeassistant.local:8123",
+    "token_file": "~/.case-control-center/ha-token",
+    "rooms": {"LIVING": "sensor.living_room_temperature", "BEDROOM": "sensor.bedroom_temperature",
+              "KITCHEN": "sensor.kitchen_temperature"}
+  }
+}

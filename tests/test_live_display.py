@@ -1,0 +1,172 @@
+"""Tests for the live display's picture loop (tools/live_display.py): the pictures switch, the screen link it keeps
+running and hands the values to, and its check-ins with the watchdog. Sensors, fans, lights and the screen are
+stand-ins."""
+import ctypes
+import io
+import threading
+import time
+import unittest
+import uuid
+from unittest import mock
+
+from PIL import Image
+
+import setup_tools  # noqa: E402,F401
+import live_display  # noqa: E402
+
+
+class FakeDials:
+    def __init__(self):
+        self.layer = Image.new("RGBA", (live_display.layout.WIDTH, live_display.layout.HEIGHT))
+
+    def report(self, gaps, seconds):
+        pass
+
+
+class FakeLights:
+    def show(self):
+        pass
+
+
+class FakeScreen:
+    frame_id = 1
+
+    def __init__(self):
+        self.sent = 0
+
+    def show_jpeg(self, jpeg):
+        self.sent += 1
+
+
+class BrokenPipe:
+    def write(self, data):
+        raise OSError("the pipe is being closed")
+
+    def flush(self):
+        pass
+
+
+class FakeProcess:
+    pid = 4242
+
+    def __init__(self, returncode=None, stdin=None):
+        self.returncode = returncode
+        self.stdin = stdin or io.BytesIO()
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+
+def run(pictures, processes):
+    screen = FakeScreen()
+    with mock.patch.object(live_display.screen_link, "pictures_wanted", return_value=pictures), \
+            mock.patch.object(live_display.subprocess, "Popen", side_effect=processes), \
+            mock.patch.object(live_display, "CHECK_SECONDS", 0.05):
+        link = live_display.ScreenLink()
+        live_display.show(FakeDials(), FakeLights(), screen, link, 30, 0.3, threading.Event())
+    return screen, link
+
+
+class TestShow(unittest.TestCase):
+    def test_pictures_go_to_the_screen_while_switched_on(self):
+        screen, _ = run(True, [FakeProcess()])
+        self.assertGreater(screen.sent, 3)
+
+    def test_no_pictures_go_to_the_screen_while_switched_off(self):
+        screen, _ = run(False, [FakeProcess()])
+        self.assertEqual(screen.sent, 0)
+
+    def test_a_screen_link_that_ended_is_started_again(self):
+        again = FakeProcess()
+        _, link = run(True, [FakeProcess(returncode=1), again])
+        self.assertIs(link.process, again)
+
+    def test_stopping_ends_the_screen_link_with_the_python_it_starts(self):
+        _, link = run(True, [FakeProcess()])
+        with mock.patch.object(live_display.subprocess, "run") as kill:
+            link.stop()
+        self.assertEqual(kill.call_args.args[0], ["taskkill", "/T", "/F", "/PID", "4242"])
+
+
+def arrived(stream, line, seconds=2):
+    deadline = time.time() + seconds
+    while line not in stream.getvalue() and time.time() < deadline:
+        time.sleep(0.01)
+    return line in stream.getvalue()
+
+
+class TestHandOver(unittest.TestCase):
+    def test_values_go_to_the_screen_link_on_its_standard_input(self):
+        process = FakeProcess()
+        with mock.patch.object(live_display.subprocess, "Popen", return_value=process) as start:
+            link = live_display.ScreenLink()
+        link.send('{"values": 1}')
+        self.assertTrue(arrived(process.stdin, b'{"values": 1}\n'))
+        self.assertEqual(start.call_args.kwargs["stdin"], live_display.subprocess.PIPE)
+        self.assertEqual(start.call_args.kwargs["stdout"], live_display.subprocess.DEVNULL)
+
+    def test_a_link_that_ended_gets_the_next_values_once_it_runs_again(self):
+        again = FakeProcess()
+        with mock.patch.object(live_display.subprocess, "Popen", side_effect=[FakeProcess(1, BrokenPipe()), again]):
+            link = live_display.ScreenLink()
+            link.send('{"lost": 1}')
+            link.keep_running()
+        link.send('{"values": 2}')
+        self.assertTrue(arrived(again.stdin, b'{"values": 2}\n'))
+
+    def test_check_ins_reach_the_watchdog_and_a_closed_pipe_is_no_error(self):
+        pipe = io.BytesIO()
+        live_display.check_in_with(pipe)()
+        self.assertEqual(pipe.getvalue(), b"\n")
+        pipe.close()
+        live_display.check_in_with(pipe)()
+
+
+def hold_the_display_lock(name, held, let_go):
+    """Stands in for a display still parking the fans: holds the lock until let_go is set."""
+    handle = live_display.wait_for_the_last_display(name, 1)
+    held.set()
+    let_go.wait(5)
+    ctypes.windll.kernel32.ReleaseMutex(handle)
+    ctypes.windll.kernel32.CloseHandle(handle)
+
+
+class TestOneDisplayAtATime(unittest.TestCase):
+    """Two displays at once (a restart while the old one still parked the fans) left the new one without the board's
+    fan sensors, so the case fans stayed parked."""
+
+    def test_a_new_display_waits_until_the_last_one_has_ended(self):
+        name, held, let_go, started = f"Local\\case-control-center-test-{uuid.uuid4()}", threading.Event(), \
+            threading.Event(), time.monotonic()
+        threading.Thread(target=hold_the_display_lock, args=(name, held, let_go), daemon=True).start()
+        self.assertTrue(held.wait(2))
+        threading.Timer(0.4, let_go.set).start()
+        live_display.wait_for_the_last_display(name, 5)
+        self.assertGreaterEqual(time.monotonic() - started, 0.35)
+
+    def test_a_display_that_never_ends_holds_up_the_next_one_only_for_a_while(self):
+        name, held, let_go = f"Local\\case-control-center-test-{uuid.uuid4()}", threading.Event(), threading.Event()
+        threading.Thread(target=hold_the_display_lock, args=(name, held, let_go), daemon=True).start()
+        self.assertTrue(held.wait(2))
+        started = time.monotonic()
+        with self.assertLogs(level="WARNING"):
+            live_display.wait_for_the_last_display(name, 0.3)
+        self.assertLess(time.monotonic() - started, 2)
+        let_go.set()
+
+    def test_the_display_waits_for_the_last_one_before_it_opens_the_sensors(self):
+        order = []
+        with mock.patch.object(live_display, "wait_for_the_last_display", lambda: order.append("wait")), \
+                mock.patch.object(live_display, "ScreenLink", lambda: order.append("link") or mock.Mock()), \
+                mock.patch.object(live_display, "Dials", lambda *_: order.append("sensors") or mock.Mock()), \
+                mock.patch.object(live_display, "Lights"), mock.patch.object(live_display, "connect"), \
+                mock.patch.object(live_display, "show"):
+            live_display.main(20, 1, threading.Event(), lambda: None)
+        self.assertEqual(order, ["wait", "link", "sensors"])
+
+
+if __name__ == "__main__":
+    unittest.main()

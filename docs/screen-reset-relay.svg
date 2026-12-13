@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" font-family="Segoe UI, Arial, sans-serif">
+  <rect x="0" y="0" width="900" height="600" fill="#ffffff"/>
+  <text x="30" y="36" font-size="19" font-weight="bold" fill="#222">Case screen: the reset button cuts its 5 V</text>
+  <text x="30" y="56" font-size="12" fill="#555">Relay board: 5 V, 1 channel, optocoupler, H/L trigger jumper.</text>
+
+  <!-- board USB header -->
+  <rect x="30" y="72" width="120" height="118" rx="4" fill="#eeeeee" stroke="#444" stroke-width="1.5"/>
+  <text x="90" y="100" font-size="13" font-weight="bold" fill="#222" text-anchor="middle">Board</text>
+  <text x="90" y="118" font-size="12" fill="#222" text-anchor="middle">USB 2.0 header</text>
+  <text x="90" y="136" font-size="12" fill="#222" text-anchor="middle">JUSB3 / JUSB4</text>
+  <text x="90" y="160" font-size="12" fill="#222" text-anchor="middle">9-pin plug</text>
+
+  <!-- screen -->
+  <rect x="760" y="72" width="120" height="118" rx="4" fill="#eeeeee" stroke="#444" stroke-width="1.5"/>
+  <text x="820" y="100" font-size="13" font-weight="bold" fill="#222" text-anchor="middle">Case screen</text>
+  <text x="820" y="118" font-size="12" fill="#222" text-anchor="middle">Waveshare 5 inch</text>
+  <text x="820" y="160" font-size="12" fill="#222" text-anchor="middle">4-pin plug</text>
+
+  <!-- data wires: untouched -->
+  <line x1="150" y1="90" x2="760" y2="90" stroke="#b0b0b0" stroke-width="3"/>
+  <line x1="150" y1="110" x2="760" y2="110" stroke="#2a8f2a" stroke-width="3"/>
+  <text x="320" y="84" font-size="11" fill="#666">white D– (untouched)</text>
+  <text x="320" y="104" font-size="11" fill="#2a8f2a">green D+ (untouched)</text>
+
+  <!-- black GND -->
+  <line x1="150" y1="140" x2="760" y2="140" stroke="#222" stroke-width="3"/>
+  <text x="320" y="134" font-size="11" fill="#222">black GND (stays whole, one tap)</text>
+
+  <!-- red 5 V, cut between COM and NC -->
+  <line x1="150" y1="170" x2="550" y2="170" stroke="#d32f2f" stroke-width="3"/>
+  <line x1="600" y1="170" x2="760" y2="170" stroke="#d32f2f" stroke-width="3"/>
+  <text x="320" y="164" font-size="11" fill="#d32f2f">red 5 V</text>
+  <text x="575" y="160" font-size="12" font-weight="bold" fill="#d32f2f" text-anchor="middle">cut</text>
+  <line x1="563" y1="178" x2="587" y2="162" stroke="#d32f2f" stroke-width="1.5"/>
+  <polyline points="550,170 550,250" fill="none" stroke="#d32f2f" stroke-width="3"/>
+  <polyline points="600,250 600,170" fill="none" stroke="#d32f2f" stroke-width="3"/>
+  <text x="545" y="215" font-size="11" fill="#d32f2f" text-anchor="end">board side → COM</text>
+  <text x="606" y="215" font-size="11" fill="#d32f2f">NC → screen side</text>
+
+  <!-- GND tap: black down to DC-, hops over red -->
+  <circle cx="185" cy="140" r="4.5" fill="#222"/>
+  <path d="M185,140 V162 A8,8 0 0,1 185,178 V330 H270" fill="none" stroke="#222" stroke-width="2.5"/>
+  <text x="180" y="262" font-size="11" fill="#222" text-anchor="end">GND</text>
+
+  <!-- DC+ from the board side of red -->
+  <circle cx="215" cy="170" r="4.5" fill="#d32f2f"/>
+  <path d="M215,170 V290 H270" fill="none" stroke="#d32f2f" stroke-width="2.5"/>
+  <text x="221" y="262" font-size="11" fill="#d32f2f">5 V</text>
+
+  <!-- reset button between DC- and IN -->
+  <circle cx="185" cy="330" r="4.5" fill="#222"/>
+  <path d="M140,370 V330 H185" fill="none" stroke="#222" stroke-width="2.5"/>
+  <circle cx="140" cy="370" r="4" fill="#fff" stroke="#222" stroke-width="2"/>
+  <circle cx="190" cy="370" r="4" fill="#fff" stroke="#222" stroke-width="2"/>
+  <line x1="194" y1="370" x2="270" y2="370" stroke="#555" stroke-width="2.5"/>
+  <line x1="133" y1="356" x2="197" y2="356" stroke="#222" stroke-width="2.5"/>
+  <line x1="165" y1="356" x2="165" y2="342" stroke="#222" stroke-width="2.5"/>
+  <line x1="153" y1="342" x2="177" y2="342" stroke="#222" stroke-width="2.5"/>
+  <text x="165" y="394" font-size="12" font-weight="bold" fill="#222" text-anchor="middle">case reset button</text>
+  <text x="165" y="410" font-size="11" fill="#444" text-anchor="middle">its 2-pin plug goes</text>
+  <text x="165" y="424" font-size="11" fill="#444" text-anchor="middle">straight on DC– and IN</text>
+
+  <!-- relay module -->
+  <rect x="270" y="250" width="380" height="190" rx="8" fill="#e8f0fb" stroke="#2b5797" stroke-width="2"/>
+  <rect x="264" y="284" width="12" height="12" fill="#c9a227" stroke="#7a6212"/>
+  <rect x="264" y="324" width="12" height="12" fill="#c9a227" stroke="#7a6212"/>
+  <rect x="264" y="364" width="12" height="12" fill="#c9a227" stroke="#7a6212"/>
+  <text x="284" y="295" font-size="13" font-weight="bold" fill="#2b5797">DC+</text>
+  <text x="284" y="335" font-size="13" font-weight="bold" fill="#2b5797">DC–</text>
+  <text x="284" y="375" font-size="13" font-weight="bold" fill="#2b5797">IN</text>
+  <rect x="340" y="300" width="120" height="28" rx="3" fill="#fff" stroke="#666"/>
+  <text x="400" y="319" font-size="12" fill="#222" text-anchor="middle">jumper on L (low)</text>
+  <rect x="340" y="345" width="120" height="34" rx="3" fill="#fff" stroke="#666"/>
+  <text x="400" y="367" font-size="12" fill="#222" text-anchor="middle">relay coil 5 V</text>
+
+  <rect x="494" y="244" width="12" height="12" fill="#3a7bd5" stroke="#1d3f70"/>
+  <rect x="544" y="244" width="12" height="12" fill="#3a7bd5" stroke="#1d3f70"/>
+  <rect x="594" y="244" width="12" height="12" fill="#3a7bd5" stroke="#1d3f70"/>
+  <text x="500" y="276" font-size="12" font-weight="bold" fill="#2b5797" text-anchor="middle">NO</text>
+  <text x="550" y="276" font-size="12" font-weight="bold" fill="#2b5797" text-anchor="middle">COM</text>
+  <text x="600" y="276" font-size="12" font-weight="bold" fill="#2b5797" text-anchor="middle">NC</text>
+  <line x1="500" y1="282" x2="500" y2="298" stroke="#444" stroke-width="2"/>
+  <line x1="550" y1="282" x2="550" y2="316" stroke="#444" stroke-width="2"/>
+  <line x1="600" y1="282" x2="600" y2="298" stroke="#444" stroke-width="2"/>
+  <line x1="550" y1="316" x2="602" y2="298" stroke="#444" stroke-width="2.5"/>
+  <circle cx="550" cy="316" r="3" fill="#444"/>
+  <text x="560" y="342" font-size="11" fill="#222" text-anchor="middle">at rest: COM–NC closed,</text>
+  <text x="560" y="356" font-size="11" fill="#222" text-anchor="middle">screen has power</text>
+  <text x="560" y="374" font-size="11" fill="#222" text-anchor="middle">button held: COM–NC open,</text>
+  <text x="560" y="388" font-size="11" fill="#222" text-anchor="middle">screen off</text>
+  <text x="460" y="428" font-size="12" font-weight="bold" fill="#2b5797" text-anchor="middle">Relay board 5 V, 1 channel</text>
+
+  <!-- notes -->
+  <text x="30" y="474" font-size="13" fill="#222">1  Take the board's 5 V from the board side of the cut. From the screen side it cuts its own power and buzzes.</text>
+  <text x="30" y="496" font-size="13" fill="#222">2  Jumper on L (low). NO stays empty. White, green and black stay whole; black only gets a tap.</text>
+  <text x="30" y="518" font-size="13" fill="#222">3  Hold the button about 3 s: relay clicks, screen goes dark. Let go: the screen starts again.</text>
+  <text x="30" y="540" font-size="13" font-weight="bold" fill="#b71c1c">4  Never plug any of this onto a fan (PWM) or JRGB header: both give 12 V, which kills the 5 V board and the screen.</text>
+  <text x="30" y="562" font-size="13" fill="#222">5  Pin order differs between makers: go by the print on your board. Red sits in pin 1 or 2 of the 9-pin plug.</text>
+  <text x="30" y="584" font-size="11" fill="#666">The PC itself no longer resets from that button. The second board from the pack could make the button reset both.</text>
+</svg>
