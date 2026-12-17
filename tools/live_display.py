@@ -7,8 +7,9 @@ Usage, as admin (the sensors need it): python live_display.py [--fps N] [--secon
   120 pictures per second froze the screen's display program until the screen was replugged. --seconds ends the run.
 
 Normally the scheduled task 'Case control center' starts it hidden at sign-in (see the README). It writes events,
-warnings and errors to logs\\live-display.log; with the detailed logs on (tools\\screen_switch.py log on) also
-timings and readings once a minute there, and every new picture's number, size and sending time to
+warnings and errors to logs\\live-display.log, each line through to the disk at once; with the readings on
+(tools\\screen_switch.py readings on) also a line of timings and readings once a minute there, and with the detailed
+logs on (tools\\screen_switch.py log on) that line plus every new picture's number, size and sending time to
 logs\\pictures.log. It waits for the screen when it is unplugged or the PC sleeps.
 The weather place, Home Assistant's address and rooms, and the Govee bars' address come from settings.json.
 """
@@ -19,6 +20,7 @@ from ctypes import wintypes
 import io
 import logging
 import logging.handlers
+import os
 import queue
 import subprocess
 import sys
@@ -68,6 +70,17 @@ class Timer:
     def __str__(self):
         average = self.total / self.count if self.count else 0.0
         return f"{average * 1000:.0f} ms average, {self.longest * 1000:.0f} ms longest"
+
+
+class DiskLog(logging.handlers.RotatingFileHandler):
+    """A rotating log that pushes every line through to the disk at once, so the lines before a sudden restart
+    survive it instead of dying in Windows' write cache."""
+
+    def flush(self):
+        with self.lock:
+            super().flush()
+            if self.stream:
+                os.fsync(self.stream.fileno())
 
 
 class Dials:
@@ -130,14 +143,15 @@ class Dials:
 
         case_fans = ", ".join(f"{place.lower()} {value(fan + ' rpm', ' rpm')} at {value(fan + ' duty', ' %')}"
                               for place, fan in CASE_FANS_BACK_TO_FRONT.items())
-        logging.debug("last %.0f s: %.1f frames per second, gap between frames %s; reading sensors %s; drawing dials %s; "
-                     "CPU load %s, busiest core %s, clock %s, power %s, %s, fan %s at %s; GPU load %s, clock %s, power %s, %s, hot spot %s; pump %s; case fans %s; board sensors: system %s, VRM %s, PCIe x1 %s",
-                     seconds, gaps.count / seconds, gaps, self.reading, self.drawing,
-                     value("cpu_load", " %"), value("cpu_busiest_core", " %"), value("cpu_clock", " MHz"), value("cpu_power", " W"), value("cpu_temp", " °C"),
-                     value("cpu_fan", " rpm"), value("cpu_fan_duty", " %"), value("gpu_load", " %"), value("gpu_clock", " MHz"),
-                     value("gpu_power", " W"), value("gpu_temp", " °C"), value("gpu_hotspot", " °C"),
-                     value("pump", " rpm"), case_fans,
-                     value("system_temp", " °C"), value("vrm_temp", " °C"), value("pcie_temp", " °C"))
+        logging.log(logging.INFO if screen_link.readings_wanted() else logging.DEBUG,
+                    "last %.0f s: %.1f frames per second, gap between frames %s; reading sensors %s; drawing dials %s; "
+                    "CPU load %s, busiest core %s, clock %s, power %s, %s, fan %s at %s; GPU load %s, clock %s, power %s, %s, hot spot %s; pump %s; case fans %s; board sensors: system %s, VRM %s, PCIe x1 %s",
+                    seconds, gaps.count / seconds, gaps, self.reading, self.drawing,
+                    value("cpu_load", " %"), value("cpu_busiest_core", " %"), value("cpu_clock", " MHz"), value("cpu_power", " W"), value("cpu_temp", " °C"),
+                    value("cpu_fan", " rpm"), value("cpu_fan_duty", " %"), value("gpu_load", " %"), value("gpu_clock", " MHz"),
+                    value("gpu_power", " W"), value("gpu_temp", " °C"), value("gpu_hotspot", " °C"),
+                    value("pump", " rpm"), case_fans,
+                    value("system_temp", " °C"), value("vrm_temp", " °C"), value("pcie_temp", " °C"))
         self.reading, self.drawing = Timer(), Timer()
 
 class ScreenLink:
@@ -320,8 +334,7 @@ def detail_level():
 
 def start_logging():
     LOG.parent.mkdir(exist_ok=True)
-    handlers = [logging.handlers.RotatingFileHandler(LOG, maxBytes=LOG_BYTES, backupCount=LOG_BACKUPS,
-                                                     encoding="utf-8")]
+    handlers = [DiskLog(LOG, maxBytes=LOG_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8")]
     if sys.stderr:
         handlers.append(logging.StreamHandler())
     logging.basicConfig(level=detail_level(), format="%(asctime)s %(levelname)s %(message)s", handlers=handlers)

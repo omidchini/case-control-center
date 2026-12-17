@@ -55,10 +55,10 @@ SCREEN = logging.getLogger("screen")
 
 
 def screen_setting(name):
-    """True or False from settings.json, True when missing, None while the file cannot be read (as while someone
+    """True or False from settings.json, False when missing, None while the file cannot be read (as while someone
     saves it)."""
     try:
-        return bool((settings.section("screen") or {}).get(name, True))
+        return bool((settings.section("screen") or {}).get(name, False))
     except (OSError, ValueError):
         return None
 
@@ -69,6 +69,10 @@ def logging_wanted():
 
 def pictures_wanted():
     return screen_setting("pictures")
+
+
+def readings_wanted():
+    return screen_setting("readings")
 
 
 def command_for(on):

@@ -20,7 +20,7 @@ Waveshare.
 - **Your PC, your look:** everything PC-specific lives in one settings file, and AGENTS.md shows how to make your own
   theme with AI.
 - **Looks after itself:** a watchdog restarts what stops, nothing is written to disk in normal running, and logs hold
-  only events, warnings and errors.
+  only events, warnings and errors, unless you switch on a minute line of readings to track down sudden restarts.
 
 For AI agents, and for anyone who wants every detail (protocols, limits, design reasons, making your own theme
 with AI): [AGENTS.md](AGENTS.md).
@@ -173,9 +173,10 @@ The screen keeps the dial program and the "on" choice on its card.
 
 - **Reset button** (only with the optional relay): hold the case's reset button for about 3 seconds to cut the
   screen's power; it is back with dials about 15 seconds after you let go.
-- **Switches**, effective within seconds, no restart:
+- **Switches**, effective within seconds, no restart; the first three are off until switched on:
   - `screen_switch.py log on|off`: detailed logs (see When something goes wrong);
   - `screen_switch.py pictures on|off`: the PC's fallback pictures to the screen;
+  - `screen_switch.py readings on|off`: a minute line of readings kept on disk (see When something goes wrong);
   - `screen_send.py dials on|off`: the screen's own dial program.
 - **Light scene:** `"lights": {"scene": "fury"}` (default) or `"ruby"` in `settings.json`, then restart.
 - **Stop:** `Stop-ScheduledTask -TaskName 'Case control center'`; steered case fans then stay at 70 % until
@@ -225,9 +226,15 @@ Run the tests after any change (the screen programs' own tests run inside `build
 
 Logs, all in `logs\`, each capped at 3 MB or less:
 
-- `live-display.log`: starts, screen lost and found, warnings, errors.
+- `live-display.log`: starts, screen lost and found, warnings, errors. Each line goes straight to the disk, so the
+  lines before a sudden restart survive it.
 - `watchdog.log`: display starts, crashes and restarts.
 - `screen.log`: what the screen says: link events, the dial program's messages, warnings.
+
+If the PC restarts by itself, `.venv\Scripts\python tools\screen_switch.py readings on` adds, until `readings off`,
+a minute line of readings and timings to `live-display.log` (load, clocks, power and temperatures of the CPU and
+graphics card, fans, board sensors): about 0.7 MB a day, so the 3 MB keep about four days. After the next sudden
+restart, the last lines before the gap show what the PC was doing.
 
 `.venv\Scripts\python tools\screen_switch.py log on` adds, until `log off`: a minute line of readings and timings,
 every picture sent, and from the screen its memory every 10 s and its kernel log. Leave it off otherwise: the screen

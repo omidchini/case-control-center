@@ -35,7 +35,9 @@ current state. Facts only: what is, and why; no history of how it got there.
 - **Files that change line endings:** `.gitattributes` keeps `screen/**` and `*.sh` in LF; `start.sh` must stay LF
   or the screen's shell fails.
 - **Zero disk writes in normal running** is a requirement: values and check-ins pass through pipes in memory. Do
-  not add a file written every second.
+  not add a file written every second. The one exception is the minute line of readings (`readings` switch), meant
+  for tracking down sudden restarts; `live-display.log` pushes every line through to the disk (`DiskLog`) so the
+  last lines before such a restart survive it.
 - **No work-in-progress files** in the repository or in `logs\`: a plan file is deleted when its work is done, with
   what still matters moved into this guide.
 
@@ -124,7 +126,7 @@ per case fan header `System Fan #n rpm` and `System Fan #n duty`.
 | `sensors` | `cpu`, `gpu`, `memory`, `board`: a part of the hardware name LibreHardwareMonitor shows (`tools\list_sensors.ps1` lists them); `memory_modules`; `board_temperatures` and `ssds` by value name; `case_fans_back_to_front`: header names by position; `values`: `{value: [hardware, type, sensor]}` to replace any sensor, for parts other than AMD processors and graphics cards and Nuvoton fan chips. A part not named gives no value ("-") |
 | `fans` | `steer`: false unless set; `curves`: `{value: [start, end]}` in °C |
 | `lights` | `scene` (`fury` or `ruby`); `openrgb` (program path); `devices`: parts of OpenRGB device names in the room (all when missing); `ram_device`; `ram` (effect, speed, colours, or `"direct"`); `zone_sizes`; `zone_pieces`: a zone split into named pieces; `right_to_left`; `order`: the pieces through the room; `govee_bars` (address) and `govee_pieces`; `openrgb_searches` (for `tools\openrgb_searches.py`) |
-| `screen` | `pictures`, `log`: the switches `screen_switch.py` sets |
+| `screen` | `pictures`, `log`, `readings`: the switches `screen_switch.py` sets, each off unless true |
 | `weather` | `place`, `latitude`, `longitude` |
 | `home` | `url`, `token_file`, `rooms`: `{label: entity}` in order |
 
@@ -242,7 +244,8 @@ writes them to `logs\screen.log`.
 - `tools\screen_send.py` does not open the port: it queues a request in `logs\screen-outbox`, which the running link
   sends within a second. Files sent back land in `logs\screen-files`, checked by sha256.
 - The detailed logs (`MEM`, `KMSG`, the PC's minute lines and picture log) are off unless `"screen": {"log": true}`
-  is in `settings.json`; `screen_switch.py` edits that, the link sends it within 2 s.
+  is in `settings.json`; `screen_switch.py` edits that, the link sends it within 2 s. `"screen": {"readings": true}`
+  keeps the PC's minute line alone, with the detailed logs off.
 
 ### The dial program and its shapes
 
@@ -445,7 +448,7 @@ causes: device searches writing where other chips sit, programs using the bus at
 |---|---|
 | Display's CPU use | about 0.8 % of the whole CPU (12 % of one of 16 threads); OpenRGB about 1 % |
 | Display's memory | about 74 MB |
-| Disk writes in normal running | none (display: about 85 KB a minute, all to pipes) |
+| Disk writes in normal running | none (display: about 85 KB a minute, all to pipes); with `readings` on, one line of about 510 bytes a minute, about 0.7 MB a day |
 | Screen link to screen | about 600 KB a minute of shapes |
 | Sensor reading | 36–48 ms usually; some hours 144–211 ms, single readings up to 1 s, cause unchecked |
 | GPU at full load | at its power limit of about 375 W, about 58 °C main sensor, 85 °C hot spot |

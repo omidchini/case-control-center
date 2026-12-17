@@ -330,23 +330,33 @@ class TestSwitchFile(unittest.TestCase):
             path = Path(folder) / "settings.json"
             path.write_text(json.dumps({"weather": {"place": "Berlin"}}), encoding="utf-8")
             with mock.patch.object(settings, "SETTINGS", path):
-                self.assertTrue(screen_link.logging_wanted())
-                screen_switch.switch("log", False)
                 self.assertFalse(screen_link.logging_wanted())
-                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["weather"], {"place": "Berlin"})
                 screen_switch.switch("log", True)
                 self.assertTrue(screen_link.logging_wanted())
-                path.write_text('{"screen": {"log": fal', encoding="utf-8")
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["weather"], {"place": "Berlin"})
+                screen_switch.switch("log", False)
+                self.assertFalse(screen_link.logging_wanted())
+                path.write_text('{"screen": {"log": tr', encoding="utf-8")
                 self.assertIsNone(screen_link.logging_wanted())
 
-    def test_pictures_are_on_until_switched_off_and_leave_logging_alone(self):
+    def test_pictures_are_off_until_switched_on_and_leave_logging_alone(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
             with mock.patch.object(settings, "SETTINGS", path):
-                self.assertTrue(screen_link.pictures_wanted())
-                screen_switch.switch("pictures", False)
                 self.assertFalse(screen_link.pictures_wanted())
-                self.assertTrue(screen_link.logging_wanted())
+                screen_switch.switch("pictures", True)
+                self.assertTrue(screen_link.pictures_wanted())
+                self.assertFalse(screen_link.logging_wanted())
+
+    def test_readings_are_off_until_switched_on_and_leave_the_other_switches_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            with mock.patch.object(settings, "SETTINGS", path):
+                self.assertFalse(screen_link.readings_wanted())
+                screen_switch.switch("readings", True)
+                self.assertTrue(screen_link.readings_wanted())
+                self.assertFalse(screen_link.logging_wanted())
+                self.assertFalse(screen_link.pictures_wanted())
 
     def test_switch_replaces_the_file_in_one_step(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -31,7 +31,7 @@
     "openrgb_searches": ["Kingston Fury DDR5 DRAM", "ASUS TUF Radeon RX 7900 XTX Gaming OC", "MSI Mystic Light Common",
                          "Razer Blackwidow V4", "Razer Basilisk V3", "HID LampArray Device", "Razer Leviathan V2 X"]
   },
-  "screen": {"pictures": false, "log": false},
+  "screen": {"pictures": false, "log": false, "readings": false},
   "weather": {"place": "Berlin", "latitude": 52.52, "longitude": 13.41},
   "home": {
     "url": "http://homeassistant.local:8123",

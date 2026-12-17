@@ -1,4 +1,5 @@
-"""Switch the screen's logging or the PC's pictures to the screen on or off, without touching the card.
+"""Switch the screen's logging, the PC's pictures to the screen or the PC's minute readings on or off, without touching
+the card. Each is off until switched on.
 
   log on|off        the detailed logs: on the screen its memory and kernel log, on the PC a line of readings and
                     the dial program's report once a minute and the picture log; sets "screen": {"log": ...} in
@@ -6,8 +7,11 @@
                     seconds, the screen answers with a STATE line in logs\\screen.log and keeps the choice on its card
   pictures on|off   the pictures tools\\live_display.py sends to the screen, the fallback under the screen's own dials:
                     sets "screen": {"pictures": ...}; the live display follows within a few seconds
+  readings on|off   the PC's minute line of readings in logs\\live-display.log, kept even with the detailed logs off
+                    and written through to the disk, so the last minutes before a sudden restart survive it; sets
+                    "screen": {"readings": ...}; the live display follows from its next minute line
 
-Usage: python screen_switch.py log|pictures on|off
+Usage: python screen_switch.py log|pictures|readings on|off
 """
 import json
 import os
@@ -15,7 +19,7 @@ import sys
 
 import settings
 
-NAMES = ("log", "pictures")
+NAMES = ("log", "pictures", "readings")
 
 
 def switch(name, on):

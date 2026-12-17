@@ -3,10 +3,13 @@ running and hands the values to, and its check-ins with the watchdog. Sensors, f
 stand-ins."""
 import ctypes
 import io
+import logging
+import tempfile
 import threading
 import time
 import unittest
 import uuid
+from pathlib import Path
 from unittest import mock
 
 from PIL import Image
@@ -166,6 +169,34 @@ class TestOneDisplayAtATime(unittest.TestCase):
                 mock.patch.object(live_display, "show"):
             live_display.main(20, 1, threading.Event(), lambda: None)
         self.assertEqual(order, ["wait", "link", "sensors"])
+
+
+class TestMinuteLine(unittest.TestCase):
+    def level(self, readings):
+        dials = live_display.Dials.__new__(live_display.Dials)
+        dials.values, dials.reading, dials.drawing = {}, live_display.Timer(), live_display.Timer()
+        with mock.patch.object(live_display.screen_link, "readings_wanted", return_value=readings), \
+                self.assertLogs(level=logging.DEBUG) as logs:
+            dials.report(live_display.Timer(), 60)
+        return logs.records[0].levelno
+
+    def test_the_minute_line_is_always_kept_while_readings_are_on(self):
+        self.assertEqual(self.level(True), logging.INFO)
+
+    def test_the_minute_line_comes_only_with_the_detailed_logs_while_readings_are_off(self):
+        self.assertEqual(self.level(False), logging.DEBUG)
+
+
+class TestDiskLog(unittest.TestCase):
+    def test_every_line_reaches_the_disk_at_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = live_display.DiskLog(Path(folder) / "live-display.log", maxBytes=1000, backupCount=1, encoding="utf-8")
+            try:
+                with mock.patch.object(live_display.os, "fsync") as fsync:
+                    log.emit(logging.makeLogRecord({"msg": "the last line before a reset"}))
+                fsync.assert_called_once_with(log.stream.fileno())
+            finally:
+                log.close()
 
 
 if __name__ == "__main__":
