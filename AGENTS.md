@@ -94,7 +94,10 @@ current state. Facts only: what is, and why; no history of how it got there.
 4. The display starts the screen link as a child with stdin as a pipe and stdout to nothing. Once a second it
    hands over one JSON line: `{"values": {...}, "home": {...} or null, "weather": [...] or null}`. A one-slot queue
    keeps only the newest line and a daemon thread writes it, so a stuck link never holds up the fans. If the link
-   ends, the display starts it again within 5 s.
+   ends, the display starts it again within 5 s. The display holds itself in a Windows job that ends every
+   program it starts as soon as the display ends, however it ends (`end_helpers_with_this_process`): a crashed
+   display once left its screen link holding the COM port, so the next display's link could not reach the
+   screen. OpenRGB is started to break away from the job and keeps running.
 5. The screen link keeps the newest values in memory (`LiveValues`), plus the last 5 minutes and 10 seconds of CPU
    and GPU load and temperature and of what each of their bars shows (`layout.remembered`), for the chart and the
    5-minute marks (memory only, empty after a restart). While the values are fresh (5 s), it turns them into shapes

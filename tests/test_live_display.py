@@ -1,6 +1,6 @@
 """Tests for the live display's picture loop (tools/live_display.py): the pictures switch, the screen link it keeps
-running and hands the values to, and its check-ins with the watchdog. Sensors, fans, lights and the screen are
-stand-ins."""
+running and hands the values to, its check-ins with the watchdog, and its helpers ending with it. Sensors, fans,
+lights and the screen are stand-ins."""
 import ctypes
 import io
 import logging
@@ -126,6 +126,46 @@ class TestHandOver(unittest.TestCase):
         self.assertEqual(pipe.getvalue(), b"\n")
         pipe.close()
         live_display.check_in_with(pipe)()
+
+
+CRASHING_DISPLAY = """
+import os, subprocess, sys
+import setup_tools
+import lights, live_display
+live_display.end_helpers_with_this_process()
+sleeper = [sys.executable, "-c", "import time; time.sleep(20)"]
+helper = subprocess.Popen(sleeper)
+outside = subprocess.Popen(sleeper, creationflags=lights.DETACHED_PROCESS | lights.CREATE_BREAKAWAY_FROM_JOB)
+print(helper.pid, outside.pid, flush=True)
+sys.stdin.readline()
+os._exit(3)
+"""
+SYNCHRONIZE, PROCESS_TERMINATE = 0x100000, 0x1
+
+
+class TestHelpersEndWithTheDisplay(unittest.TestCase):
+    """A display that crashed left its screen link running: the link kept the screen's port, so the next display's
+    link could not reach the screen and it showed "waiting for the PC" until the old link was stopped by hand."""
+
+    def test_a_crashed_display_takes_its_helpers_along_but_not_a_program_started_outside_its_job(self):
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        display = live_display.subprocess.Popen([live_display.sys.executable, "-c", CRASHING_DISPLAY],
+                                                cwd=Path(__file__).resolve().parent, stdin=live_display.subprocess.PIPE,
+                                                stdout=live_display.subprocess.PIPE, text=True)
+        helper, outside = (ctypes.c_void_p(kernel32.OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, False, int(pid)))
+                           for pid in display.stdout.readline().split())
+        display.stdin.write("crash\n")
+        display.stdin.close()
+        display.wait(30)
+        display.stdout.close()
+        try:
+            self.assertEqual(kernel32.WaitForSingleObject(helper, 5000), 0, "the helper outlived the display")
+            self.assertEqual(kernel32.WaitForSingleObject(outside, 0), live_display.WAIT_TIMEOUT)
+        finally:
+            for process in helper, outside:
+                kernel32.TerminateProcess(process, 1)
+                kernel32.CloseHandle(process)
 
 
 def hold_the_display_lock(name, held, let_go):

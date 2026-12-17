@@ -56,6 +56,7 @@ ABOVE_NORMAL_PRIORITY_CLASS = 0x8000
 ONE_DISPLAY = "Local\\case-control-center-display"
 LAST_DISPLAY_WAIT_SECONDS = 30
 WAIT_TIMEOUT = 0x102
+JOB_EXTENDED_LIMITS, KILL_ON_JOB_CLOSE, BREAKAWAY_OK = 9, 0x2000, 0x800
 
 
 class Timer:
@@ -328,6 +329,34 @@ def raise_priority():
         logging.warning("could not raise the priority, error %s", ctypes.get_last_error())
 
 
+class JobBasicLimits(ctypes.Structure):
+    _fields_ = [("per_process_user_time", ctypes.c_int64), ("per_job_user_time", ctypes.c_int64),
+                ("flags", wintypes.DWORD), ("minimum_working_set", ctypes.c_size_t),
+                ("maximum_working_set", ctypes.c_size_t), ("active_processes", wintypes.DWORD),
+                ("affinity", ctypes.c_size_t), ("priority_class", wintypes.DWORD), ("scheduling_class", wintypes.DWORD)]
+
+
+class JobExtendedLimits(ctypes.Structure):
+    _fields_ = [("basic", JobBasicLimits), ("io_counters", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+
+def end_helpers_with_this_process():
+    """Puts this process in a Windows job that ends every program it starts as soon as it ends, however it ends: a
+    display that crashed left its screen link holding the screen's port. Programs started with
+    CREATE_BREAKAWAY_FROM_JOB, as OpenRGB is, stay outside. The job stays open until this process ends."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    job, limits = kernel32.CreateJobObjectW(None, None), JobExtendedLimits()
+    limits.basic.flags = KILL_ON_JOB_CLOSE | BREAKAWAY_OK
+    if not (job and kernel32.SetInformationJobObject(job, JOB_EXTENDED_LIMITS, ctypes.byref(limits),
+                                                     ctypes.sizeof(limits))
+            and kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess())):
+        logging.warning("the screen link may outlive this display: no job, error %s", ctypes.get_last_error())
+
+
 def detail_level():
     return logging.DEBUG if screen_link.logging_wanted() else logging.INFO
 
@@ -357,6 +386,7 @@ if __name__ == "__main__":
         parser.error(f"--fps must be above 0 and at most {MAX_FPS}")
     start_logging()
     raise_priority()
+    end_helpers_with_this_process()
     logging.info("live display starting at %s frames per second", arguments.fps)
     try:
         stopping = watchdog_gone() if arguments.stop_with_watchdog else threading.Event()

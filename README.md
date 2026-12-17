@@ -216,7 +216,7 @@ Run the tests after any change (the screen programs' own tests run inside `build
 | What you see | First check | Fix |
 |---|---|---|
 | Screen black, white or frozen | nothing: try the fix first | cut the screen's power: unplug its cable, switch the PC off at the power supply, or hold the reset button 3 s if you built the optional relay |
-| Screen says "waiting for the PC" | `logs\watchdog.log`, `logs\live-display.log` | restart the task |
+| Screen says "waiting for the PC" | `logs\watchdog.log`, `logs\live-display.log`; in `logs\screen.log`, "Access is denied" means another program holds the screen's COM port | restart the task; close the other program, such as PCMonitor |
 | Screen shows dials but they don't move | `logs\screen.log` | `screen_send.py dials off`, then `dials on` |
 | Case fans loud and steady | `logs\watchdog.log`: the display stopped and parked them at 70 % | restart the task |
 | Rooms show "-" | `logs\live-display.log` for Home Assistant errors | save the token again with `tools\home.py` |
