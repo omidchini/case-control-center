@@ -79,8 +79,12 @@ current state. Facts only: what is, and why; no history of how it got there.
 
 ### Processes and pipes
 
-1. The scheduled task 'Case control center' starts `.venv\Scripts\pythonw.exe watchdog.py` in `tools\` at sign-in, with
-   highest rights (admin, needed by the sensor library), no time limit.
+1. The scheduled task 'Case control center' starts `.venv\Scripts\pythonw.exe watchdog.py` in `tools\` at every
+   Windows start, before anyone signs in, and at the user's sign-in should it not be running; as that user without
+   a stored password (S4U logon: everything but Windows file shares), with highest rights (admin, needed by the
+   sensor library), no time limit. It runs in the background session (session 0), so it goes on through sign-ins
+   and sign-outs and never shows on the desktop. On the example PC OpenRGB is a Windows service, so it runs from
+   Windows start too; an OpenRGB the display starts itself before sign-in was not tried.
 2. The watchdog starts the display with `--stop-with-watchdog`, its stdin and stdout as pipes. The display writes
    one newline to stdout after each sensor reading and fan setting: the check-in. A thread in the watchdog
    (`CheckIns`) notes the time of each line. No check-in for 30 s (`QUIET_LIMIT_SECONDS`, after a 60 s start grace)
@@ -152,6 +156,8 @@ per case fan header `System Fan #n rpm` and `System Fan #n duty`.
 
 ### Home Assistant and weather
 
+- The token file must sit on the local disk: before sign-in, OneDrive and the like do not run, so a file they keep
+  only online cannot be read.
 - `tools\home.py` reads `/api/states` every 30 s with a long-lived token of a Home Assistant user without admin
   rights; stale after 300 s (rooms then show "-").
 - Rooms: the entities listed under `home.rooms` in `settings.json`, in order, any number: the strip shows them in

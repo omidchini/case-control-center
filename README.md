@@ -30,7 +30,7 @@ with AI): [AGENTS.md](AGENTS.md).
 ```mermaid
 flowchart LR
   subgraph PC["Windows PC"]
-    task["Scheduled task 'Case control center'<br/>at sign-in, admin"] --> watchdog["watchdog.py<br/>restarts the display"]
+    task["Scheduled task 'Case control center'<br/>at Windows start, admin"] --> watchdog["watchdog.py<br/>restarts the display"]
     watchdog -->|starts| display["live_display.py"]
     display -.->|check-in line| watchdog
     sensors["LibreHardwareMonitor<br/>sensors.py"] --> display
@@ -129,7 +129,8 @@ python -m venv .venv
    the sizes of addressable headers ("Zone Initialization"), enter the same as in `lights.zone_sizes` and save.
 4. **Home Assistant token:** in Home Assistant, log in as a user without admin rights, make a long-lived access
    token (Profile > Security), then save it. It asks for the token without showing it, saves it where
-   `home.token_file` says (default: `.case-control-center` in your user folder) and checks it once:
+   `home.token_file` says (default: `.case-control-center` in your user folder) and checks it once. Keep it on this
+   PC's disk, not only in a cloud folder such as OneDrive, which does not run before sign-in:
 
    ```powershell
    .venv\Scripts\python tools\home.py
@@ -142,8 +143,9 @@ python -m venv .venv
    powershell -ExecutionPolicy Bypass -File tools\screen_driver.ps1
    ```
 
-6. **Start at sign-in**, as admin. This creates the scheduled task 'Case control center', which starts the watchdog hidden,
-   with admin rights and no time limit; running it again updates the task.
+6. **Start with Windows**, as admin. This creates the scheduled task 'Case control center', which starts the watchdog
+   hidden at every Windows start, before anyone signs in, as you without storing your password, with admin rights
+   and no time limit; it runs on through sign-outs. Running it again updates the task.
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\install_task.ps1
@@ -165,7 +167,8 @@ The screen keeps the dial program and the "on" choice on its card.
 
 ## Everyday use
 
-- It starts by itself at sign-in. After changing code or settings, restart it (no admin prompt needed):
+- It starts by itself with Windows, before anyone signs in. After changing code or settings, restart it (no admin
+  prompt needed):
 
   ```powershell
   Stop-ScheduledTask -TaskName 'Case control center'; Start-ScheduledTask -TaskName 'Case control center'

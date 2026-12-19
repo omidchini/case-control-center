@@ -6,7 +6,7 @@ Usage, as admin (the sensors need it): python live_display.py [--fps N] [--secon
   --fps sets the lights' steps and pictures per second, capped at 30, the highest rate tested as pictures: about
   120 pictures per second froze the screen's display program until the screen was replugged. --seconds ends the run.
 
-Normally the scheduled task 'Case control center' starts it hidden at sign-in (see the README). It writes events,
+Normally the scheduled task 'Case control center' starts it hidden at Windows start (see the README). It writes events,
 warnings and errors to logs\\live-display.log, each line through to the disk at once; with the readings on
 (tools\\screen_switch.py readings on) also a line of timings and readings once a minute there, and with the detailed
 logs on (tools\\screen_switch.py log on) that line plus every new picture's number, size and sending time to
