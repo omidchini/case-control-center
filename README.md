@@ -123,7 +123,7 @@ python -m venv .venv
      ("LAN Control" on in the Govee Home app) and the RAM's effect. Leave the section out to have no room lights.
    - `weather`: place name and coordinates (weather from [Open-Meteo](https://open-meteo.com), free, no account).
    - `home`: Home Assistant's address and the room sensors, in the order shown; more than four take turns in pages
-     that flip over, letter by letter, every 15 seconds. Leave it out if you have none.
+     that flip over, letter by letter, every 8 seconds. Leave it out if you have none.
 2. **Sensors:** install PawnIO, then unzip LibreHardwareMonitor's release zip into `sensors\LibreHardwareMonitor`.
 3. **Lights:** install OpenRGB. The display starts it itself, minimised, with its SDK server on. If OpenRGB asks for
    the sizes of addressable headers ("Zone Initialization"), enter the same as in `lights.zone_sizes` and save.

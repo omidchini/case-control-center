@@ -161,7 +161,7 @@ per case fan header `System Fan #n rpm` and `System Fan #n duty`.
 - `tools\home.py` reads `/api/states` every 30 s with a long-lived token of a Home Assistant user without admin
   rights; stale after 300 s (rooms then show "-").
 - Rooms: the entities listed under `home.rooms` in `settings.json`, in order, any number: the strip shows them in
-  evenly filled pages of at most four (`ROOMS_PER_PAGE`), each room in a place of its own; every 15 s
+  evenly filled pages of at most four (`ROOMS_PER_PAGE`), each room in a place of its own; every 8 s
   (`ROOM_PAGE_SECONDS`) the names flip letter by letter to the next page's, like a split-flap board, and the
   temperatures count to theirs. A short last page leaves its last places blank.
 - Alerts: every `binary_sensor.alert_<key>` that is `on`; its detail is the state of `sensor.alert_<key>_detail`
@@ -472,7 +472,7 @@ causes: device searches writing where other chips sit, programs using the bus at
 - **No disk writes:** pipes in memory instead of files replaced every second; the screen's card no longer writes a
   memory line each minute; detailed logs off by default.
 - **Chart in memory only**, empty after a restart: a saved copy would mean regular disk writes.
-- **Top strip:** clock left, rooms in pages of four that flip like a split-flap board every 15 s, weather as an icon
+- **Top strip:** clock left, rooms in pages of four that flip like a split-flap board every 8 s, weather as an icon
   with today's high and low. Alerts replace the rooms while open, safety alerts first. Pages, so every room stays
   reachable without crowding the strip. Flipping rather than sliding: a slide of the whole row stalled visibly
   whenever the screen fell behind (with busy values 8 to 13 % of its drawings came late), because the whole strip
