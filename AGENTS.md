@@ -35,9 +35,9 @@ current state. Facts only: what is, and why; no history of how it got there.
 - **Files that change line endings:** `.gitattributes` keeps `screen/**` and `*.sh` in LF; `start.sh` must stay LF
   or the screen's shell fails.
 - **Zero disk writes in normal running** is a requirement: values and check-ins pass through pipes in memory. Do
-  not add a file written every second. The one exception is the minute line of readings (`readings` switch), meant
-  for tracking down sudden restarts; `live-display.log` pushes every line through to the disk (`DiskLog`) so the
-  last lines before such a restart survive it.
+  not add a file written every second. The one exception is the line of readings every 10 s (`readings` switch),
+  each value's lowest and highest since the last line, meant for tracking down sudden restarts; `live-display.log`
+  pushes every line through to the disk (`DiskLog`) so the last lines before such a restart survive it.
 - **No work-in-progress files** in the repository or in `logs\`: a plan file is deleted when its work is done, with
   what still matters moved into this guide.
 
@@ -117,8 +117,9 @@ current state. Facts only: what is, and why; no history of how it got there.
 reads near top speed at idle because a core reports only while awake), `cpu_busiest_core`, `cpu_thread_1` to
 `cpu_thread_16`, `cpu_fan`, `cpu_fan_duty`, `pump`, `gpu_temp`, `gpu_hotspot`, `gpu_load`, `gpu_power`,
 `gpu_clock`, `gpu_fan`, `gpu_fan_duty`, `vram_used`, `vram_total`, `ram_used`, `ram_available`, `ram_load`,
-`ram_temp`, `ssd_1_temp`, `ssd_2_temp`, `system_temp`, `vrm_temp`, `chipset_temp`, `socket_temp`, `pcie_temp`, and
-per case fan header `System Fan #n rpm` and `System Fan #n duty`.
+`ram_temp` (average of the sticks), `ram_hottest_temp`, `cpu_core_voltage`, `supply_12v` and `supply_5v` (as the
+board measures them), `ssd_1_temp`, `ssd_2_temp`, `system_temp`, `vrm_temp`, `chipset_temp`, `socket_temp`,
+`pcie_temp`, and per case fan header `System Fan #n rpm` and `System Fan #n duty`.
 
 `home`: `{"rooms": [[name, degrees or null], ...], "alerts": [[name, detail, "safety" or "house"], ...]}`.
 `weather`: `[temperature, condition, today's low, today's high]`, condition one of the keys of
@@ -252,9 +253,9 @@ writes them to `logs\screen.log`.
   transfers.
 - `tools\screen_send.py` does not open the port: it queues a request in `logs\screen-outbox`, which the running link
   sends within a second. Files sent back land in `logs\screen-files`, checked by sha256.
-- The detailed logs (`MEM`, `KMSG`, the PC's minute lines and picture log) are off unless `"screen": {"log": true}`
-  is in `settings.json`; `screen_switch.py` edits that, the link sends it within 2 s. `"screen": {"readings": true}`
-  keeps the PC's minute line alone, with the detailed logs off.
+- The detailed logs (`MEM`, `KMSG`, the PC's readings and timings lines and picture log) are off unless
+  `"screen": {"log": true}` is in `settings.json`; `screen_switch.py` edits that, the link sends it within 2 s.
+  `"screen": {"readings": true}` keeps the PC's readings and timings lines alone, with the detailed logs off.
 
 ### The dial program and its shapes
 
@@ -457,7 +458,7 @@ causes: device searches writing where other chips sit, programs using the bus at
 |---|---|
 | Display's CPU use | about 0.8 % of the whole CPU (12 % of one of 16 threads); OpenRGB about 1 % |
 | Display's memory | about 74 MB |
-| Disk writes in normal running | none (display: about 85 KB a minute, all to pipes); with `readings` on, one line of about 510 bytes a minute, about 0.7 MB a day |
+| Disk writes in normal running | none (display: about 85 KB a minute, all to pipes); with `readings` on, a line of about 570 bytes every 10 s and one of about 200 bytes a minute, about 5.2 MB a day; the log's four files of 5 MB keep about four days |
 | Screen link to screen | about 600 KB a minute of shapes |
 | Sensor reading | 36–48 ms usually; some hours 144–211 ms, single readings up to 1 s, cause unchecked |
 | GPU at full load | at its power limit of about 375 W, about 58 °C main sensor, 85 °C hot spot |

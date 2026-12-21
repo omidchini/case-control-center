@@ -17,6 +17,7 @@ CASE_FANS_BACK_TO_FRONT = CONFIG.get("case_fans_back_to_front", {})
 CPU_THREADS = 16
 BOARD_TEMPERATURES = ("system_temp", "vrm_temp", "chipset_temp", "socket_temp", "pcie_temp")
 SSD_TEMPERATURES = ("ssd_1_temp", "ssd_2_temp")
+HOTTEST = ("ram_hottest_temp",)
 
 
 def wanted(config):
@@ -43,9 +44,13 @@ def wanted(config):
         "ram_available": ("Total Memory", "Data", "Memory Available"),
         "ram_load": ("Total Memory", "Load", "Memory"),
         "ram_temp": (memory, "Temperature", config.get("memory_modules", [])),
+        "ram_hottest_temp": (memory, "Temperature", config.get("memory_modules", [])),
         "pump": (board, "Fan", "Pump Fan"),
         "cpu_fan": (board, "Fan", "CPU Fan"),
         "cpu_fan_duty": (board, "Control", "CPU Fan"),
+        "cpu_core_voltage": (board, "Voltage", "Vcore"),
+        "supply_12v": (board, "Voltage", "+12V"),
+        "supply_5v": (board, "Voltage", "+5V"),
         **{f"{fan} rpm": (board, "Fan", fan) for fan in case_fans},
         **{f"{fan} duty": (board, "Control", fan) for fan in case_fans},
         **{key: (board, "Temperature", config.get("board_temperatures", {}).get(key)) for key in BOARD_TEMPERATURES},
@@ -92,9 +97,18 @@ class Sensors:
     def read(self):
         for device in self.hardware:
             device.Update()
-        return {key: average([sensor.Value for sensor in found]) for key, found in self.sensors.items()}
+        return {key: (highest if key in HOTTEST else average)([sensor.Value for sensor in found])
+                for key, found in self.sensors.items()}
+
+
+def known(values):
+    return [value for value in values if value is not None]
 
 
 def average(values):
-    known = [value for value in values if value is not None]
-    return sum(known) / len(known) if known else None
+    values = known(values)
+    return sum(values) / len(values) if values else None
+
+
+def highest(values):
+    return max(known(values), default=None)

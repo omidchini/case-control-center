@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 import uuid
+from unittest import TestCase
 from pathlib import Path
 from unittest import mock
 
@@ -211,20 +212,83 @@ class TestOneDisplayAtATime(unittest.TestCase):
         self.assertEqual(order, ["wait", "link", "sensors"])
 
 
+def logged(dials, write, readings):
+    with mock.patch.object(live_display.screen_link, "readings_wanted", return_value=readings), \
+            TestCase().assertLogs(level=logging.DEBUG) as logs:
+        write()
+    return logs.records[0]
+
+
+def dials_reading(*readings):
+    """Dials that have read the given values, one set a second, without sensors or a screen."""
+    dials = live_display.Dials.__new__(live_display.Dials)
+    dials.reading, dials.drawing = live_display.Timer(), live_display.Timer()
+    dials.spans, dials.noted_at = live_display.Spans(), time.perf_counter()
+    for values in readings:
+        dials.spans.add(values)
+    return dials
+
+
+class TestReadingsLine(unittest.TestCase):
+    """The minute line was a snapshot of the second it was written: the reset on 2026-12-19 came up to a minute after
+    the last one, with nothing on the 59 seconds between lines or on the board's voltages."""
+
+    def line(self, *readings):
+        dials = dials_reading(*readings)
+        return logged(dials, lambda: dials.note_readings(), True).getMessage()
+
+    def test_each_value_shows_its_lowest_and_highest_reading_since_the_last_line(self):
+        line = self.line({"cpu_power": 31.2, "supply_12v": 12.031}, {"cpu_power": 132.4, "supply_12v": 11.948},
+                         {"cpu_power": 88.0, "supply_12v": 12.0})
+        self.assertIn("power 31\u2013132 W", line)
+        self.assertIn("12 V supply 11.95\u201312.03 V", line)
+
+    def test_a_steady_value_shows_once_and_a_missing_one_as_a_dash(self):
+        line = self.line({"cpu_temp": 44.2, "ram_hottest_temp": None}, {"cpu_temp": 43.9, "ram_hottest_temp": None})
+        self.assertIn(", 44 \u00b0C,", line)
+        self.assertIn("hottest memory stick -", line)
+
+    def test_the_core_voltage_and_the_hottest_memory_stick_are_in_the_line(self):
+        line = self.line({"cpu_core_voltage": 1.196, "supply_5v": 5.02, "ram_hottest_temp": 46.5})
+        self.assertIn("core 1.196 V", line)
+        self.assertIn("5 V supply 5.02 V", line)
+        self.assertIn("hottest memory stick 46 \u00b0C", line)
+
+    def test_a_line_starts_the_next_span_afresh(self):
+        dials = dials_reading({"cpu_power": 132.0})
+        logged(dials, dials.note_readings, True)
+        dials.spans.add({"cpu_power": 31.0})
+        self.assertIn("power 31 W", logged(dials, dials.note_readings, True).getMessage())
+
+    def test_the_readings_line_comes_every_ten_seconds(self):
+        self.assertEqual(live_display.READINGS_SECONDS, 10)
+        dials = dials_reading({"cpu_power": 31.0})
+        dials.noted_at -= live_display.READINGS_SECONDS
+        with mock.patch.object(dials, "note_readings") as note:
+            dials.note_readings_when_due()
+        note.assert_called_once_with()
+
+    def test_the_readings_line_is_kept_while_readings_are_on_and_detail_only_while_off(self):
+        self.assertEqual(logged(dials_reading(), dials_reading().note_readings, True).levelno, logging.INFO)
+        self.assertEqual(logged(dials_reading(), dials_reading().note_readings, False).levelno, logging.DEBUG)
+
+
 class TestMinuteLine(unittest.TestCase):
     def level(self, readings):
-        dials = live_display.Dials.__new__(live_display.Dials)
-        dials.values, dials.reading, dials.drawing = {}, live_display.Timer(), live_display.Timer()
-        with mock.patch.object(live_display.screen_link, "readings_wanted", return_value=readings), \
-                self.assertLogs(level=logging.DEBUG) as logs:
-            dials.report(live_display.Timer(), 60)
-        return logs.records[0].levelno
+        dials = dials_reading()
+        return logged(dials, lambda: dials.report(live_display.Timer(), 60), readings).levelno
 
     def test_the_minute_line_is_always_kept_while_readings_are_on(self):
         self.assertEqual(self.level(True), logging.INFO)
 
     def test_the_minute_line_comes_only_with_the_detailed_logs_while_readings_are_off(self):
         self.assertEqual(self.level(False), logging.DEBUG)
+
+    def test_the_minute_line_holds_the_display_s_own_timings_and_leaves_the_readings_to_their_line(self):
+        dials = dials_reading({"cpu_power": 31.0})
+        line = logged(dials, lambda: dials.report(live_display.Timer(), 60), True).getMessage()
+        self.assertIn("frames per second", line)
+        self.assertNotIn("CPU", line)
 
 
 class TestDiskLog(unittest.TestCase):

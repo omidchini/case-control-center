@@ -8,9 +8,10 @@ Usage, as admin (the sensors need it): python live_display.py [--fps N] [--secon
 
 Normally the scheduled task 'Case control center' starts it hidden at Windows start (see the README). It writes events,
 warnings and errors to logs\\live-display.log, each line through to the disk at once; with the readings on
-(tools\\screen_switch.py readings on) also a line of timings and readings once a minute there, and with the detailed
-logs on (tools\\screen_switch.py log on) that line plus every new picture's number, size and sending time to
-logs\\pictures.log. It waits for the screen when it is unplugged or the PC sleeps.
+(tools\\screen_switch.py readings on) also a line of readings every 10 seconds, each value's lowest and highest, and
+a line of its own timings once a minute there, and with the detailed logs on (tools\\screen_switch.py log on) those
+lines plus every new picture's number, size and sending time to logs\\pictures.log. It waits for the screen when it
+is unplugged or the PC sleeps.
 The weather place, Home Assistant's address and rooms, and the Govee bars' address come from settings.json.
 """
 import argparse
@@ -46,9 +47,10 @@ VALUES_EVERY_SECONDS, STOP_SECONDS = 1, 5
 MAX_FPS = 30
 RECONNECT_SECONDS = 5
 REPORT_SECONDS = 60
+READINGS_SECONDS = 10
 CHECK_SECONDS = 5
 LOG = Path(__file__).resolve().parent.parent / "logs" / "live-display.log"
-LOG_BYTES, LOG_BACKUPS = 1_000_000, 2
+LOG_BYTES, LOG_BACKUPS = 5_000_000, 3
 PICTURES_LOG = LOG.with_name("pictures.log")
 PICTURES_LOG_BYTES, PICTURES_LOG_BACKUPS = 5_000_000, 3
 PICTURES = logging.getLogger("pictures")
@@ -71,6 +73,25 @@ class Timer:
     def __str__(self):
         average = self.total / self.count if self.count else 0.0
         return f"{average * 1000:.0f} ms average, {self.longest * 1000:.0f} ms longest"
+
+
+class Spans:
+    """Each value's lowest and highest reading since the last readings line, so no peak between two lines is lost."""
+
+    def __init__(self):
+        self.lows, self.highs = {}, {}
+
+    def add(self, values):
+        for key, value in values.items():
+            if value is not None:
+                self.lows[key] = min(value, self.lows.get(key, value))
+                self.highs[key] = max(value, self.highs.get(key, value))
+
+    def shown(self, key, unit, digits=0):
+        if key not in self.lows:
+            return "-"
+        low, high = (layout.shown(ends[key], "", digits) for ends in (self.lows, self.highs))
+        return f"{low}{unit}" if low == high else f"{low}–{high}{unit}"
 
 
 class DiskLog(logging.handlers.RotatingFileHandler):
@@ -97,6 +118,7 @@ class Dials:
             logging.info("case fans left to the BIOS: settings.json's fans don't ask for steering")
         self.weather, self.home = Weather(), Home()
         self.reading, self.drawing = Timer(), Timer()
+        self.spans, self.noted_at = Spans(), time.perf_counter()
         self.values = {}
         self.history = collections.deque(maxlen=layout.CHART_STEPS * layout.CHART_STEP_SECONDS)
         self.layer = self.redraw()
@@ -116,6 +138,7 @@ class Dials:
     def redraw(self):
         started = self.drawn_at = time.perf_counter()
         self.values = self.sensors.read()
+        self.spans.add(self.values)
         if self.case_fans:
             self.case_fans.steer(self.values)
         self.check_in()
@@ -135,25 +158,45 @@ class Dials:
         while not self.stopping.wait(max(0.0, VALUES_EVERY_SECONDS - (time.perf_counter() - self.drawn_at))):
             try:
                 self.layer = self.redraw()
+                self.note_readings_when_due()
             except Exception:
                 logging.exception("reading the sensors or drawing the dials failed")
 
-    def report(self, gaps, seconds):
-        def value(key, unit):
-            return layout.shown(self.values.get(key), unit)
+    def note_readings_when_due(self):
+        if time.perf_counter() - self.noted_at >= READINGS_SECONDS:
+            self.note_readings()
 
-        case_fans = ", ".join(f"{place.lower()} {value(fan + ' rpm', ' rpm')} at {value(fan + ' duty', ' %')}"
+    def note_readings(self):
+        span = self.spans.shown
+        case_fans = ", ".join(f"{place.lower()} {span(fan + ' rpm', ' rpm')} at {span(fan + ' duty', ' %')}"
                               for place, fan in CASE_FANS_BACK_TO_FRONT.items())
-        logging.log(logging.INFO if screen_link.readings_wanted() else logging.DEBUG,
-                    "last %.0f s: %.1f frames per second, gap between frames %s; reading sensors %s; drawing dials %s; "
-                    "CPU load %s, busiest core %s, clock %s, power %s, %s, fan %s at %s; GPU load %s, clock %s, power %s, %s, hot spot %s; pump %s; case fans %s; board sensors: system %s, VRM %s, PCIe x1 %s",
-                    seconds, gaps.count / seconds, gaps, self.reading, self.drawing,
-                    value("cpu_load", " %"), value("cpu_busiest_core", " %"), value("cpu_clock", " MHz"), value("cpu_power", " W"), value("cpu_temp", " °C"),
-                    value("cpu_fan", " rpm"), value("cpu_fan_duty", " %"), value("gpu_load", " %"), value("gpu_clock", " MHz"),
-                    value("gpu_power", " W"), value("gpu_temp", " °C"), value("gpu_hotspot", " °C"),
-                    value("pump", " rpm"), case_fans,
-                    value("system_temp", " °C"), value("vrm_temp", " °C"), value("pcie_temp", " °C"))
+        logging.log(readings_level(),
+                    "readings of the last %.0f s, lowest to highest: CPU load %s, busiest core %s, clock %s, "
+                    "power %s, %s, core %s, fan %s at %s; GPU load %s, clock %s, power %s, %s, hot spot %s; "
+                    "pump %s; case fans %s; board: 12 V supply %s, 5 V supply %s, system %s, VRM %s, PCIe x1 %s; "
+                    "hottest memory stick %s",
+                    time.perf_counter() - self.noted_at,
+                    span("cpu_load", " %"), span("cpu_busiest_core", " %"), span("cpu_clock", " MHz"),
+                    span("cpu_power", " W"), span("cpu_temp", " °C"), span("cpu_core_voltage", " V", 3),
+                    span("cpu_fan", " rpm"), span("cpu_fan_duty", " %"), span("gpu_load", " %"),
+                    span("gpu_clock", " MHz"),
+                    span("gpu_power", " W"), span("gpu_temp", " °C"), span("gpu_hotspot", " °C"),
+                    span("pump", " rpm"), case_fans, span("supply_12v", " V", 2), span("supply_5v", " V", 2),
+                    span("system_temp", " °C"), span("vrm_temp", " °C"), span("pcie_temp", " °C"),
+                    span("ram_hottest_temp", " °C"))
+        self.spans, self.noted_at = Spans(), time.perf_counter()
+
+    def report(self, gaps, seconds):
+        logging.log(readings_level(),
+                    "last %.0f s: %.1f frames per second, gap between frames %s; reading sensors %s; drawing dials %s",
+                    seconds, gaps.count / seconds, gaps, self.reading, self.drawing)
         self.reading, self.drawing = Timer(), Timer()
+
+
+def readings_level():
+    """Kept on disk while the readings are on, to track down sudden restarts; else only with the detailed logs."""
+    return logging.INFO if screen_link.readings_wanted() else logging.DEBUG
+
 
 class ScreenLink:
     """Runs the screen link (screen_link.py), which carries the values to the screen's own dials, alongside the
