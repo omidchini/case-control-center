@@ -63,7 +63,7 @@ current state. Facts only: what is, and why; no history of how it got there.
 | `tools\screen_send.py`, `tools\screen_switch.py` | Commands to the screen through the running link; logging and pictures switches |
 | `tools\screen_replay.py` | Plays recorded values into `logs\screen-values-demo.json` to test the dials |
 | `tools\screen_fonts.py` | Makes LVGL bitmap fonts from Saira, Kode Mono and the icon fonts, for the text styles the scene uses |
-| `fonts\` | Saira, the text font, and Kode Mono, the room names' font, each with its licence (SIL Open Font License) |
+| `fonts\` | Saira, the text font, and Kode Mono, the font of the room names and alerts, each with its licence (SIL Open Font License) |
 | `tools\build_screen.py` | Tests and builds the screen programs with Zig and LVGL |
 | `tools\screen.py`, `tools\send_picture.py` | Picture mode over libusb: find the screen, send a JPEG |
 | `tools\make_card_image.py` | Builds the card image from Waveshare's zip in one step, checked by sha256 |
@@ -163,11 +163,12 @@ board measures them), `ssd_1_temp`, `ssd_2_temp`, `system_temp`, `vrm_temp`, `ch
   rights; stale after 300 s (rooms then show "-").
 - Rooms: the entities listed under `home.rooms` in `settings.json`, in order, any number: the strip shows them in
   evenly filled pages of at most four (`ROOMS_PER_PAGE`), each room in a place of its own; every 8 s
-  (`ROOM_PAGE_SECONDS`) the names flip letter by letter to the next page's, like a split-flap board, and the
+  (`PAGE_SECONDS`) the names flip letter by letter to the next page's, like a split-flap board, and the
   temperatures count to theirs. A short last page leaves its last places blank.
 - Alerts: every `binary_sensor.alert_<key>` that is `on`; its detail is the state of `sensor.alert_<key>_detail`
-  ("none" means no detail). `device_class: safety` sorts first. Home Assistant owns these entities and uses the
-  same ones for phone notifications; the screen only reads them.
+  ("none" means no detail). `device_class: safety` sorts first and shows in yellow with a warning icon. The strip shows
+  one open alert at a time, its name over its detail, and flips to the next every 8 s (`PAGE_SECONDS`). Home Assistant owns
+  these entities and uses the same ones for phone notifications; the screen only reads them.
 - The PC's own alerts come first: pump below 1,000 rpm, GPU hot spot at 100 °C or more (the card throttles at
   110 °C), a case fan under 200 rpm while set to 30 % or more (`layout.alarms`).
 - Weather: Open-Meteo, every 15 min, stale after an hour.
@@ -291,7 +292,7 @@ each move starts and ends gently, takes about 1.2 s, keeps its speed when a new 
 overshoots. Settled shapes are not redrawn; a gliding text moves only when it reaches another whole pixel. Tried and dropped: steady moves of 1.1 times the gap between values (turns
 looked like a bounce) and a curve through the values (smooth turns, but about 1 s more lag). A text whose only
 change is its number counts to the new one with the same springs (`counts_between`, `write_number`), so a number
-keeps pace with its meter. A split-flap text (the rooms' names) flips: each letter steps through `FLAPS` (space, A to
+keeps pace with its meter. A split-flap text (the rooms' names and the alerts) flips: each letter steps through `FLAPS` (space, A to
 Z, 0 to 9) every 45 ms until it shows the new one, the letters starting 35 ms apart (`FLAP_MS`, `FLAP_STAGGER_MS` in
 `dials_core.h`); a flip cut short by a newer text goes on from what it shows. Any other change (the clock's minute,
 rooms giving way to alerts) fades the old text out as the new one fades in over 0.5 s, in place (`swaps_softly`,
@@ -474,8 +475,8 @@ causes: device searches writing where other chips sit, programs using the bus at
   memory line each minute; detailed logs off by default.
 - **Chart in memory only**, empty after a restart: a saved copy would mean regular disk writes.
 - **Top strip:** clock left, rooms in pages of four that flip like a split-flap board every 8 s, weather as an icon
-  with today's high and low. Alerts replace the rooms while open, safety alerts first. Pages, so every room stays
-  reachable without crowding the strip. Flipping rather than sliding: a slide of the whole row stalled visibly
+  with today's high and low. Open alerts replace the rooms and take turns the same way, safety alerts first.
+  Pages, so every room stays reachable without crowding the strip. Flipping rather than sliding: a slide of the whole row stalled visibly
   whenever the screen fell behind (with busy values 8 to 13 % of its drawings came late), because the whole strip
   moved at once; a flip changes a few letters at a time in places that stay put, so a late drawing barely shows.
 - **CPU panel:** RAM in GB in place of a "busiest core" row, so CPU and GPU panels match (RAM against VRAM). The 16
@@ -490,8 +491,8 @@ causes: device searches writing where other chips sit, programs using the bus at
   on one of the scale's ticks takes the tick as its shaft.
 - **Font:** Saira, a free font in the squared style of AMD's Radeon lettering, shareable unlike Bahnschrift. Its
   digits already take one cell each (`layout.advance`), so numbers hold still without a monospace font. The room
-  names are in Kode Mono, a free monospace font of the same squared look: a split-flap board needs every letter in
-  one cell, and Saira's letters in cells as wide as a W looked spaced out (LIVING 66 pixels wide against 35).
+  names and alerts are in Kode Mono, a free monospace font of the same squared look: a split-flap board needs every
+  letter in one cell, and Saira's letters in cells as wide as a W looked spaced out (LIVING 66 pixels wide against 35).
 - **Colours:** use (load, clock, memory, fans, threads) runs dark gold to near white; heat (temperatures, power)
   gold to red, each thermometer reaching red at its own part's limit. Thermometer bulbs are gold, the colour of the
   tube's bottom, and drawn after the tube, so the tube's rounded end leaves no dark notch.
@@ -519,7 +520,7 @@ and needs only a task restart.
 | Gradients of meters and bars | `HEAT` (temperatures, power) and `USE` (load, clock, memory, fans, threads) in `tools\layout.py`, 4 stops each | restart |
 | Chart | `CHART_SECONDS`, `CHART_STEP_SECONDS`, `CHART_INSET`, `CHART_FADE`, `CHART_FILL`, `CHART_LINE` | restart |
 | 5-minute marks | `MARK_COLOURS`, `MARK_LENGTH`, `MARK_WIDTH` | restart |
-| Room pages | `ROOMS_PER_PAGE`, `ROOM_PAGE_SECONDS` in `tools\layout.py`; the flip's `FLAPS`, `FLAP_MS`, `FLAP_STAGGER_MS` in `dials_core.h` (`FLAPS` and `SPLIT_FLAP` also in `layout.py`: a test keeps them equal) | restart; for the flip build, put, dials off and on |
+| Room pages and alert turns | `ROOMS_PER_PAGE`, `PAGE_SECONDS` in `tools\layout.py`; the flip's `FLAPS`, `FLAP_MS`, `FLAP_STAGGER_MS` in `dials_core.h` (`FLAPS` and `SPLIT_FLAP` also in `layout.py`: a test keeps them equal) | restart; for the flip build, put, dials off and on |
 | Start-up sweep, text fades | `SWEEP_MS` in `dials_core.h`, `SWAP_MS` in `casedials.c` | build, put, dials off and on |
 | Icons | `ROW_ICONS`, `WEATHER_ICONS`, `ICON_CHARACTERS` | rebuild `casedials` (new glyphs become font characters) |
 | Text sizes and weights | the `canvas.text(...)` calls | rebuild `casedials` if a new size or weight appears |

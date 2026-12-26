@@ -3,8 +3,8 @@
  * standard input and "FRAME" after each set. Meters, bars and polygons (the fan speed arrows) follow their new values
  * with gentle starts and ends (see Glide in dials_core.h), without a jolt however unevenly frames come; so do texts
  * that move. A text whose only change is its number counts to the new one with the same motion, so a number keeps pace
- * with its dial; a split-flap text (the rooms' names) flips letter by letter to the new one (see flip_text); any other
- * text change fades the old text out as the new one fades in, in place. Charts scroll on steadily between the PC's lines (see chart_box in dials_core.h). After a fresh start, meters and bars sweep to full and back (see fill_target).
+ * with its dial; a split-flap text (the rooms' names, the alerts) flips letter by letter to the new one (see
+ * flip_text); any other text change fades the old text out as the new one fades in, in place. Charts scroll on steadily between the PC's lines (see chart_box in dials_core.h). After a fresh start, meters and bars sweep to full and back (see fill_target).
  * caselink starts it and passes the PC's SHOW lines on.
  *
  * It draws on the framebuffer, which lies above the stock picture program's layer and blends by its alpha byte. Until

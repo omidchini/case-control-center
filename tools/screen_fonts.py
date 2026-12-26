@@ -1,5 +1,5 @@
-"""Turns the dials' fonts (Saira, and Kode Mono for the split-flap room names, both in the fonts folder) into LVGL
-bitmap fonts for the screen's dial program.
+"""Turns the dials' fonts (Saira, and Kode Mono for the split-flap room names and alerts, both in the fonts
+folder) into LVGL bitmap fonts for the screen's dial program.
 
 Only the sizes and weights the dials use, found by recording layout.draw() with every reading known and once with
 alarms, and only printable Latin-1 characters; the icon fonts only the icons layout names. Each glyph is drawn at

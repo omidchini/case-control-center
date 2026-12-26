@@ -246,17 +246,17 @@ class TestRoomPages(unittest.TestCase):
         self.assertEqual([value[7] for _, value in self.strip(self.ROOMS)], ["20.0°", "21.0°", "22.0°", "23.0°"])
 
     def test_the_pages_take_turns(self):
-        self.assertEqual(self.names(self.ROOMS, layout.ROOM_PAGE_SECONDS), ["GARAGE", "ATTIC", "CELLAR", "PORCH"])
-        self.assertEqual(self.names(self.ROOMS, 2 * layout.ROOM_PAGE_SECONDS), self.names(self.ROOMS))
+        self.assertEqual(self.names(self.ROOMS, layout.PAGE_SECONDS), ["GARAGE", "ATTIC", "CELLAR", "PORCH"])
+        self.assertEqual(self.names(self.ROOMS, 2 * layout.PAGE_SECONDS), self.names(self.ROOMS))
 
     def test_a_page_turn_keeps_every_name_in_its_place_so_it_flips(self):
-        before, after = self.strip(self.ROOMS), self.strip(self.ROOMS, layout.ROOM_PAGE_SECONDS)
+        before, after = self.strip(self.ROOMS), self.strip(self.ROOMS, layout.PAGE_SECONDS)
         self.assertEqual([name[:7] for name, _ in before], [name[:7] for name, _ in after])
         self.assertEqual([value[:7] for _, value in before], [value[:7] for _, value in after])
 
     def test_names_sit_on_one_grid_padded_on_the_left_only(self):
         longest = max(len(name) for name, _ in self.ROOMS)
-        for name, _ in self.strip(self.ROOMS) + self.strip(self.ROOMS, layout.ROOM_PAGE_SECONDS):
+        for name, _ in self.strip(self.ROOMS) + self.strip(self.ROOMS, layout.PAGE_SECONDS):
             text = name[7]
             self.assertEqual(name[5], "lm")
             self.assertEqual(text, text.rstrip())
@@ -264,14 +264,14 @@ class TestRoomPages(unittest.TestCase):
 
     def test_a_short_last_page_leaves_its_last_places_blank_so_every_name_keeps_its_place(self):
         rooms = self.ROOMS[:7]
-        first, last = self.strip(rooms), self.strip(rooms, layout.ROOM_PAGE_SECONDS)
+        first, last = self.strip(rooms), self.strip(rooms, layout.PAGE_SECONDS)
         self.assertEqual([name[:7] for name, _ in first], [name[:7] for name, _ in last])
-        self.assertEqual(self.names(rooms, layout.ROOM_PAGE_SECONDS), ["GARAGE", "ATTIC", "CELLAR", ""])
+        self.assertEqual(self.names(rooms, layout.PAGE_SECONDS), ["GARAGE", "ATTIC", "CELLAR", ""])
         self.assertEqual(last[-1][1][7], "")
 
     def test_few_rooms_stay_on_one_page(self):
         rooms = self.ROOMS[:3]
-        self.assertEqual(self.names(rooms), self.names(rooms, layout.ROOM_PAGE_SECONDS))
+        self.assertEqual(self.names(rooms), self.names(rooms, layout.PAGE_SECONDS))
         self.assertEqual(len(self.names(rooms)), 3)
 
     def test_every_split_flap_character_takes_one_cell(self):

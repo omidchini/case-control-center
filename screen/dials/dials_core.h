@@ -86,9 +86,9 @@ int counts_between(const char *from, const char *to, NumberText *parts);
 int swaps_softly(const char *before, const char *after);
 void write_number(const NumberText *parts, float value, char *text, size_t size);
 
-/* Texts in the split-flap style (the rooms' names) change like a split-flap board: each character steps through FLAPS,
- * one every FLAP_MS, until it shows the new one, the characters starting FLAP_STAGGER_MS apart, left to right. A
- * character not among the flaps changes at its first step; a missing one counts as a space. */
+/* Texts in the split-flap style (the rooms' names, the alerts) change like a split-flap board: each character steps
+ * through FLAPS, one every FLAP_MS, until it shows the new one, the characters starting FLAP_STAGGER_MS apart, left to
+ * right. A character not among the flaps changes at its first step; a missing one counts as a space. */
 #define SPLIT_FLAP "Flap"
 #define FLAPS " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 #define FLAP_MS 45

@@ -54,14 +54,15 @@ CHART_STEPS = CHART_SECONDS // CHART_STEP_SECONDS + 2
 CHART_KEYS, HISTORY_KEYS = ("cpu_load", "gpu_load"), ("cpu_load", "gpu_load", "cpu_temp", "gpu_temp")
 MARK_LENGTH, MARK_WIDTH = 6, 7
 CHART_FILL, CHART_LINE = (255, 220, 150, 40), (255, 232, 190, 175)
-STRIP_EDGE, STRIP_GAP, ROOM_NAME_Y, ROOM_VALUE_Y, ALERT_SIZE, ALERT_LINES = 24, 20, 26, 50, 18, 2
-ROOMS_PER_PAGE, ROOM_PAGE_SECONDS = 4, 8
+STRIP_EDGE, STRIP_GAP, ROOM_NAME_Y, ROOM_VALUE_Y = 24, 20, 26, 50
+ALERT_NAME_Y, ALERT_DETAIL_Y, ALERT_SIZE, ALERT_ICON_SIZE, ALERT_ICON_GAP = 27, 51, 18, 32, 10
+ROOMS_PER_PAGE, PAGE_SECONDS = 4, 8
 SPLIT_FLAP, FLAPS = "Flap", " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 BACKGROUND, GLOW, DOTS = (40, 6, 3), (205, 22, 10), (120, 26, 14)
 FRAME, ACCENT, PANEL_TOP, PANEL_BOTTOM = (245, 44, 22), (255, 88, 55), (126, 18, 8), (72, 10, 5)
 PANELS = ((4, 80, 396, 316), (404, 80, 796, 316), (4, 322, 796, 474))
 BIG_CUT, SMALL_CUT, DOT_SPACING = 16, 6, 16
-PUMP_ALARM_RPM, HOT_SPOT_ALARM_DEGREES, ALARM_LINE_SPACING = 1000, 100, 24
+PUMP_ALARM_RPM, HOT_SPOT_ALARM_DEGREES = 1000, 100
 FAN_ALARM_RPM, FAN_ALARM_DUTY = 200, 30
 
 
@@ -314,51 +315,58 @@ def weather_block(canvas, weather):
     return x - max(canvas.text_width(shown(value, "°"), 15, "Regular") for value in (high, low))
 
 
+def page_shown(pages, now):
+    """Which of so many pages the strip shows: each PAGE_SECONDS long, over and over."""
+    return int(now.timestamp() // PAGE_SECONDS) % pages
+
+
+def flap_text(canvas, x, y, text, cells, size, fill):
+    """A split-flap text in the middle of that many letter cells around x, so the next text flips in the same place;
+    returns where its first letter starts."""
+    padding = " " * ((cells - len(text)) // 2)
+    left = x - canvas.text_width(" " * cells, size, SPLIT_FLAP) / 2
+    canvas.text((left, y), padding + text, size, fill, "lm", SPLIT_FLAP)
+    return left + canvas.text_width(padding, size, SPLIT_FLAP)
+
+
 def rooms(canvas, left, right, measured, now):
     """A page of rooms at a time, each in a place of its own: a page turn flips every name to the next page's, letter
     by letter in fixed cells, while the temperatures count; a short page leaves its last places blank."""
     pages = math.ceil(len(measured) / ROOMS_PER_PAGE)
     per_page = math.ceil(len(measured) / pages)
-    first = int(now.timestamp() // ROOM_PAGE_SECONDS) % pages * per_page
+    first = page_shown(pages, now) * per_page
     longest = max(len(name) for name, _ in measured)
-    cells = canvas.text_width(" " * longest, 11, SPLIT_FLAP)
     for slot in range(per_page):
         x = left + (right - left) / per_page * (slot + 0.5)
         name = value = ""
         if first + slot < len(measured):
             name, degrees = measured[first + slot]
-            name, value = " " * ((longest - len(name)) // 2) + name, shown(degrees, "°", 1)
-        canvas.text((x - cells / 2, ROOM_NAME_Y), name, 11, GREY, "lm", SPLIT_FLAP)
+            value = shown(degrees, "°", 1)
+        flap_text(canvas, x, ROOM_NAME_Y, name, longest, 11, GREY)
         canvas.text((x, ROOM_VALUE_Y), value, 22, anchor="mm")
 
 
-def alert_text(canvas, name, detail, more, room):
-    """Name, detail and how many more alerts wait; a long detail list shortens to its worst item, then goes."""
-    extra = f"  +{more}" if more else ""
-    for shown_detail in (detail, detail.split(",")[0], ""):
-        text = f"{name}  {shown_detail}".strip().upper() + extra
-        if canvas.text_width(text, ALERT_SIZE, "Bold") <= room:
-            break
-    return text
-
-
-def alert_lines(canvas, left, right, alerts):
-    """The first open alerts, safety ones in yellow; the last line counts any that don't fit."""
-    shown_alerts = alerts[:ALERT_LINES]
-    for line, (name, detail, severity) in enumerate(shown_alerts):
-        more = len(alerts) - ALERT_LINES if line == len(shown_alerts) - 1 and len(alerts) > ALERT_LINES else 0
-        text = alert_text(canvas, name, detail, more, right - left)
-        y = 38 + (line - (len(shown_alerts) - 1) / 2) * ALARM_LINE_SPACING
-        canvas.text(((left + right) / 2, y), text, ALERT_SIZE, ALARM if severity == "safety" else WHITE, "mm", "Bold")
+def open_alert(canvas, left, right, alerts, now):
+    """One open alert at a time, its name over its detail, flipping to the next; a safety one in yellow with a warning
+    icon left of its name. A long detail list shortens to its worst item, then goes."""
+    name, detail, severity = alerts[page_shown(len(alerts), now)]
+    x, safety = (left + right) / 2, severity == "safety"
+    icon_room = canvas.text_width(WARNING, ALERT_ICON_SIZE, "Symbols") + ALERT_ICON_GAP
+    cells = int((right - left - 2 * icon_room) / canvas.text_width(" ", ALERT_SIZE, SPLIT_FLAP))
+    detail = next(shorter for shorter in (detail, detail.split(",")[0], "") if len(shorter) <= cells)
+    first_letter = flap_text(canvas, x, ALERT_NAME_Y, name.upper(), cells, ALERT_SIZE, ALARM if safety else WHITE)
+    flap_text(canvas, x, ALERT_DETAIL_Y, detail.upper(), cells, ALERT_SIZE, GREY)
+    canvas.text((first_letter - ALERT_ICON_GAP, ALERT_NAME_Y), WARNING if safety else "", ALERT_ICON_SIZE, ALARM, "rm",
+                "Symbols")
 
 
 def header(canvas, home, weather, alerts, now):
-    """Clock at the left, weather at the right; between them the rooms, or open alerts while there are any."""
+    """Clock at the left, weather at the right; between them the rooms, or the open alerts in turn while there are any."""
     canvas.text((STRIP_EDGE, 38), f"{now:%H:%M}", 50, anchor="lm")
     left = STRIP_EDGE + canvas.text_width("00:00", 50) + STRIP_GAP
     right = weather_block(canvas, weather) - STRIP_GAP
     if alerts:
-        alert_lines(canvas, left, right, alerts)
+        open_alert(canvas, left, right, alerts, now)
     elif home and home["rooms"]:
         rooms(canvas, left, right, home["rooms"], now)
 
