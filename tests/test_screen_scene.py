@@ -236,7 +236,7 @@ class TestRoomPages(unittest.TestCase):
         moment = self.NOW + timedelta(seconds=seconds_later)
         lines = screen_scene.scene(screen_fonts.calm_values(), [], {"rooms": rooms, "alerts": []}, None, moment)
         return [(line.split(" ", 7), lines[i + 1].split(" ", 7)) for i, line in enumerate(lines)
-                if line.startswith("T ") and line.split(" ", 7)[4] == layout.SPLIT_FLAP]
+                if line.startswith("T ") and line.split(" ", 7)[3:5] == ["11", layout.SPLIT_FLAP]]
 
     def names(self, rooms, seconds_later=0):
         return [name[7].strip() for name, _ in self.strip(rooms, seconds_later)]

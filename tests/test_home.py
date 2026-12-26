@@ -1,6 +1,8 @@
 """Tests for the Home Assistant summary (tools/home.py) and how the top strip uses it (tools/layout.py)."""
+import re
 import unittest
 from datetime import datetime
+from pathlib import Path
 
 import setup_tools  # noqa: E402,F401
 import home  # noqa: E402
@@ -9,6 +11,7 @@ import screen_fonts  # noqa: E402
 import screen_scene  # noqa: E402
 
 ROOMS = {"LIVING": "sensor.living", "KITCHEN": "sensor.kitchen", "CELLAR": "sensor.cellar"}
+ROOM_PAGES = [[name, 22.5] for name in ("LIVING", "BATH", "HALL", "ATTIC", "CELLAR", "PORCH")]
 
 
 def state(entity, value, **attributes):
@@ -41,13 +44,22 @@ class StripTest(unittest.TestCase):
     def words(self, *arguments, **options):
         return [text[-1].strip() for text in self.texts(*arguments, **options)]
 
-    def alert(self, alerts, turn=0, values=None):
-        """The alert the strip shows at that turn: its icon, its name and its detail."""
-        page = 5040 * 40000 + turn
-        texts = self.texts({"rooms": [["LIVING", 22.5]], "alerts": alerts}, values,
-                           datetime.fromtimestamp(page * layout.PAGE_SECONDS))
-        name = next(place for place, text in enumerate(texts) if text[3] == layout.SPLIT_FLAP)
-        return [texts[name + 2], *texts[name:name + 2]]
+    def strip(self, alerts, turn, seconds=layout.ALERT_CLEAR_SECONDS, rooms=ROOM_PAGES, values=None):
+        """The strip's texts that many seconds into a turn: the rooms' names, and the alert's icon, name and detail."""
+        now = datetime.fromtimestamp((5040 * 40000 + turn) * layout.PAGE_SECONDS + seconds)
+        texts = self.texts({"rooms": rooms, "alerts": alerts}, values, now)
+        flaps = [(place, text) for place, text in enumerate(texts) if text[3] == layout.SPLIT_FLAP]
+        name = next(place for place, text in flaps if text[2] == str(layout.ALERT_SIZE))
+        return ([text for _, text in flaps if text[2] != str(layout.ALERT_SIZE)],
+                [texts[name + 2], *texts[name:name + 2]])
+
+    def strip_words(self, *arguments, **options):
+        rooms, alert = self.strip(*arguments, **options)
+        return " ".join(text[-1].strip() for text in rooms + alert).split()
+
+    def alert(self, alerts, number=0, values=None):
+        """The alert's icon, name and detail at the turn of the alert with that number."""
+        return self.strip(alerts, 2 * number + 1, values=values)[1]
 
     def alert_words(self, *arguments):
         return [text[-1].strip() for text in self.alert(*arguments)]
@@ -56,10 +68,45 @@ class StripTest(unittest.TestCase):
         words = self.words({"rooms": [["LIVING", 22.46], ["KITCHEN", None]], "alerts": []})
         self.assertTrue({"09:05", "LIVING", "22.5°", "KITCHEN", "-"} <= set(words), words)
 
-    def test_an_open_alert_takes_the_rooms_place(self):
-        words = self.words({"rooms": [["LIVING", 22.5]], "alerts": [["Damp room", "Bath 64 %", "house"]]})
-        self.assertTrue({"DAMP ROOM", "BATH 64 %"} <= set(words), words)
-        self.assertNotIn("LIVING", words)
+    def test_open_alerts_come_in_between_the_room_pages(self):
+        alerts = [["Low pressure", "", "safety"], ["Stale air", "", "house"]]
+        self.assertEqual([self.strip_words(alerts, turn) for turn in range(5)],
+                         [["LIVING", "BATH", "HALL"], [layout.WARNING, "LOW", "PRESSURE"],
+                          ["ATTIC", "CELLAR", "PORCH"], ["STALE", "AIR"], ["LIVING", "BATH", "HALL"]])
+
+    def test_the_letters_flip_away_before_the_next_ones_come(self):
+        for turn in range(4):
+            self.assertEqual(self.strip_words([["Low pressure", "1.0 bar", "safety"]], turn, 0), [])
+
+    def test_the_longest_texts_have_flipped_away_before_the_next_ones_come(self):
+        core = (Path(__file__).resolve().parent.parent / "screen" / "dials" / "dials_core.h").read_text(encoding="utf-8")
+        flap_ms, stagger_ms = (int(re.search(rf"#define {name} (\d+)", core)[1]) for name in ("FLAP_MS", "FLAP_STAGGER_MS"))
+        alerts = [["Low heating water pressure", "1.2 bar, lowest 1.0 in 24 h", "safety"]]
+        for turn in range(2):
+            rooms, alert = self.strip(alerts, turn, layout.PAGE_SECONDS - 1)
+            places = max(len(text[-1]) for text in rooms + alert if text[-1].strip())
+            gone_after = ((places - 1) * stagger_ms + (len(layout.FLAPS) - 1) * flap_ms) / 1000
+            self.assertEqual(self.strip_words(alerts, turn + 1, gone_after), [])
+
+    def test_rooms_and_alerts_keep_their_places_and_colours_so_they_flip(self):
+        alerts = [["Low pressure", "1.0 bar", "safety"]]
+        (rooms, alert), (no_rooms, same_alert) = self.strip(alerts, 0), self.strip(alerts, 1)
+        self.assertEqual([text[:6] for text in rooms], [text[:6] for text in no_rooms])
+        self.assertEqual([text[:6] for text in alert[1:]], [text[:6] for text in same_alert[1:]])
+
+    def test_an_alert_flips_away_in_its_own_colour(self):
+        alerts = [["Low pressure", "1.0 bar", "safety"], ["Stale air", "Bath 1200", "house"]]
+        for number in range(2):
+            self.assertEqual(self.alert(alerts, number)[1][5], self.strip(alerts, 2 * number + 2, 0)[1][1][5])
+
+    def test_without_rooms_the_alerts_follow_each_other(self):
+        alerts = [["Damp room", "", "house"], ["Stale air", "", "house"]]
+        self.assertEqual([self.strip_words(alerts, turn, 0, rooms=[]) for turn in range(3)],
+                         [["DAMP", "ROOM"], ["STALE", "AIR"], ["DAMP", "ROOM"]])
+
+    def test_without_alerts_the_room_pages_follow_each_other(self):
+        self.assertEqual([self.strip_words([], turn, 0) for turn in range(2)],
+                         [["LIVING", "BATH", "HALL"], ["ATTIC", "CELLAR", "PORCH"]])
 
     def test_a_long_detail_list_shortens_to_its_worst_item(self):
         detail = "Attic 88 %, Bedroom 61 %, Office 60 %, Living 60 %, Hall 60 %"

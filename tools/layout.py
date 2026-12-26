@@ -56,7 +56,7 @@ MARK_LENGTH, MARK_WIDTH = 6, 7
 CHART_FILL, CHART_LINE = (255, 220, 150, 40), (255, 232, 190, 175)
 STRIP_EDGE, STRIP_GAP, ROOM_NAME_Y, ROOM_VALUE_Y = 24, 20, 26, 50
 ALERT_NAME_Y, ALERT_DETAIL_Y, ALERT_SIZE, ALERT_ICON_SIZE, ALERT_ICON_GAP = 27, 51, 18, 32, 10
-ROOMS_PER_PAGE, PAGE_SECONDS = 4, 8
+ROOMS_PER_PAGE, PAGE_SECONDS, ROOMS_CLEAR_SECONDS, ALERT_CLEAR_SECONDS = 4, 8, 2, 3
 SPLIT_FLAP, FLAPS = "Flap", " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 BACKGROUND, GLOW, DOTS = (40, 6, 3), (205, 22, 10), (120, 26, 14)
 FRAME, ACCENT, PANEL_TOP, PANEL_BOTTOM = (245, 44, 22), (255, 88, 55), (126, 18, 8), (72, 10, 5)
@@ -315,9 +315,20 @@ def weather_block(canvas, weather):
     return x - max(canvas.text_width(shown(value, "°"), 15, "Regular") for value in (high, low))
 
 
-def page_shown(pages, now):
-    """Which of so many pages the strip shows: each PAGE_SECONDS long, over and over."""
-    return int(now.timestamp() // PAGE_SECONDS) % pages
+def strip_turn(pages, alerts, now):
+    """The page of rooms the strip shows, None for none, the alert in its place, None when none is open, and whether
+    that shows. Turns take PAGE_SECONDS. Open alerts come in between the pages, one at a time; each turn then starts
+    with neither, until the last turn's letters have flipped away; an alert's longer texts take longer."""
+    turn, seconds = divmod(now.timestamp(), PAGE_SECONDS)
+    turn = int(turn)
+    if not alerts:
+        return turn % pages if pages else None, None, False
+    if not pages:
+        return None, alerts[turn % len(alerts)], True
+    alerts_turn = turn % 2 == 1
+    clear = seconds < (ROOMS_CLEAR_SECONDS if alerts_turn else ALERT_CLEAR_SECONDS)
+    page = None if alerts_turn or clear else turn // 2 % pages
+    return page, alerts[(turn - 1) // 2 % len(alerts)], alerts_turn and not clear
 
 
 def flap_text(canvas, x, y, text, cells, size, fill):
@@ -329,12 +340,11 @@ def flap_text(canvas, x, y, text, cells, size, fill):
     return left + canvas.text_width(padding, size, SPLIT_FLAP)
 
 
-def rooms(canvas, left, right, measured, now):
+def rooms(canvas, left, right, measured, pages, page):
     """A page of rooms at a time, each in a place of its own: a page turn flips every name to the next page's, letter
-    by letter in fixed cells, while the temperatures count; a short page leaves its last places blank."""
-    pages = math.ceil(len(measured) / ROOMS_PER_PAGE)
+    by letter in fixed cells, while the temperatures count; a short page leaves its last places blank, no page all."""
     per_page = math.ceil(len(measured) / pages)
-    first = page_shown(pages, now) * per_page
+    first = len(measured) if page is None else page * per_page
     longest = max(len(name) for name, _ in measured)
     for slot in range(per_page):
         x = left + (right - left) / per_page * (slot + 0.5)
@@ -346,29 +356,34 @@ def rooms(canvas, left, right, measured, now):
         canvas.text((x, ROOM_VALUE_Y), value, 22, anchor="mm")
 
 
-def open_alert(canvas, left, right, alerts, now):
-    """One open alert at a time, its name over its detail, flipping to the next; a safety one in yellow with a warning
-    icon left of its name. A long detail list shortens to its worst item, then goes."""
-    name, detail, severity = alerts[page_shown(len(alerts), now)]
+def open_alert(canvas, left, right, alert, shows):
+    """An alert's name over its detail; a safety one in yellow with a warning icon left of its name. A long detail list
+    shortens to its worst item, then goes. While it does not show, its places stay, blank and in its colour, so its
+    letters flip in and away."""
+    name, detail, severity = alert or ("", "", "")
     x, safety = (left + right) / 2, severity == "safety"
     icon_room = canvas.text_width(WARNING, ALERT_ICON_SIZE, "Symbols") + ALERT_ICON_GAP
     cells = int((right - left - 2 * icon_room) / canvas.text_width(" ", ALERT_SIZE, SPLIT_FLAP))
     detail = next(shorter for shorter in (detail, detail.split(",")[0], "") if len(shorter) <= cells)
+    if not shows:
+        name = detail = ""
     first_letter = flap_text(canvas, x, ALERT_NAME_Y, name.upper(), cells, ALERT_SIZE, ALARM if safety else WHITE)
     flap_text(canvas, x, ALERT_DETAIL_Y, detail.upper(), cells, ALERT_SIZE, GREY)
-    canvas.text((first_letter - ALERT_ICON_GAP, ALERT_NAME_Y), WARNING if safety else "", ALERT_ICON_SIZE, ALARM, "rm",
+    canvas.text((first_letter - ALERT_ICON_GAP, ALERT_NAME_Y), WARNING if safety and shows else "", ALERT_ICON_SIZE, ALARM, "rm",
                 "Symbols")
 
 
 def header(canvas, home, weather, alerts, now):
-    """Clock at the left, weather at the right; between them the rooms, or the open alerts in turn while there are any."""
+    """Clock at the left, weather at the right; in between, rooms and open alerts in turn."""
     canvas.text((STRIP_EDGE, 38), f"{now:%H:%M}", 50, anchor="lm")
     left = STRIP_EDGE + canvas.text_width("00:00", 50) + STRIP_GAP
     right = weather_block(canvas, weather) - STRIP_GAP
-    if alerts:
-        open_alert(canvas, left, right, alerts, now)
-    elif home and home["rooms"]:
-        rooms(canvas, left, right, home["rooms"], now)
+    measured = home["rooms"] if home else []
+    pages = math.ceil(len(measured) / ROOMS_PER_PAGE)
+    page, alert, alert_shows = strip_turn(pages, alerts, now)
+    if pages:
+        rooms(canvas, left, right, measured, pages, page)
+    open_alert(canvas, left, right, alert, alert_shows)
 
 
 def chart_outline(panel):

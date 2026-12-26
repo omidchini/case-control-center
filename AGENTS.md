@@ -167,8 +167,10 @@ board measures them), `ssd_1_temp`, `ssd_2_temp`, `system_temp`, `vrm_temp`, `ch
   temperatures count to theirs. A short last page leaves its last places blank.
 - Alerts: every `binary_sensor.alert_<key>` that is `on`; its detail is the state of `sensor.alert_<key>_detail`
   ("none" means no detail). `device_class: safety` sorts first and shows in yellow with a warning icon. The strip shows
-  one open alert at a time, its name over its detail, and flips to the next every 8 s (`PAGE_SECONDS`). Home Assistant owns
-  these entities and uses the same ones for phone notifications; the screen only reads them.
+  one open alert after each page of rooms, its name over its detail, each alert in turn (`layout.strip_turn`): 8 s
+  (`PAGE_SECONDS`) a turn, of which the first 2 after rooms (`ROOMS_CLEAR_SECONDS`) and 3 after an alert
+  (`ALERT_CLEAR_SECONDS`) let the last letters flip away before the next come.
+  Without rooms the alerts follow each other. Home Assistant owns these entities and uses the same ones for phone notifications; the screen only reads them.
 - The PC's own alerts come first: pump below 1,000 rpm, GPU hot spot at 100 °C or more (the card throttles at
   110 °C), a case fan under 200 rpm while set to 30 % or more (`layout.alarms`).
 - Weather: Open-Meteo, every 15 min, stale after an hour.
@@ -295,7 +297,7 @@ change is its number counts to the new one with the same springs (`counts_betwee
 keeps pace with its meter. A split-flap text (the rooms' names and the alerts) flips: each letter steps through `FLAPS` (space, A to
 Z, 0 to 9) every 45 ms until it shows the new one, the letters starting 35 ms apart (`FLAP_MS`, `FLAP_STAGGER_MS` in
 `dials_core.h`); a flip cut short by a newer text goes on from what it shows. Any other change (the clock's minute,
-rooms giving way to alerts) fades the old text out as the new one fades in over 0.5 s, in place (`swaps_softly`,
+an alert's icon) fades the old text out as the new one fades in over 0.5 s, in place (`swaps_softly`,
 `SWAP_MS`). After a fresh start (the first frame, or the first
 after "waiting for the PC"), meters and bars sweep to full for 1 s and glide back to their values (`fill_target`).
 
@@ -475,7 +477,7 @@ causes: device searches writing where other chips sit, programs using the bus at
   memory line each minute; detailed logs off by default.
 - **Chart in memory only**, empty after a restart: a saved copy would mean regular disk writes.
 - **Top strip:** clock left, rooms in pages of four that flip like a split-flap board every 8 s, weather as an icon
-  with today's high and low. Open alerts replace the rooms and take turns the same way, safety alerts first.
+  with today's high and low. Open alerts come in between the pages, one at a time, safety alerts first.
   Pages, so every room stays reachable without crowding the strip. Flipping rather than sliding: a slide of the whole row stalled visibly
   whenever the screen fell behind (with busy values 8 to 13 % of its drawings came late), because the whole strip
   moved at once; a flip changes a few letters at a time in places that stay put, so a late drawing barely shows.
@@ -520,7 +522,7 @@ and needs only a task restart.
 | Gradients of meters and bars | `HEAT` (temperatures, power) and `USE` (load, clock, memory, fans, threads) in `tools\layout.py`, 4 stops each | restart |
 | Chart | `CHART_SECONDS`, `CHART_STEP_SECONDS`, `CHART_INSET`, `CHART_FADE`, `CHART_FILL`, `CHART_LINE` | restart |
 | 5-minute marks | `MARK_COLOURS`, `MARK_LENGTH`, `MARK_WIDTH` | restart |
-| Room pages and alert turns | `ROOMS_PER_PAGE`, `PAGE_SECONDS` in `tools\layout.py`; the flip's `FLAPS`, `FLAP_MS`, `FLAP_STAGGER_MS` in `dials_core.h` (`FLAPS` and `SPLIT_FLAP` also in `layout.py`: a test keeps them equal) | restart; for the flip build, put, dials off and on |
+| Room pages and alert turns | `ROOMS_PER_PAGE`, `PAGE_SECONDS`, `ROOMS_CLEAR_SECONDS`, `ALERT_CLEAR_SECONDS` in `tools\layout.py`; the flip's `FLAPS`, `FLAP_MS`, `FLAP_STAGGER_MS` in `dials_core.h` (`FLAPS` and `SPLIT_FLAP` also in `layout.py`: a test keeps them equal) | restart; for the flip build, put, dials off and on |
 | Start-up sweep, text fades | `SWEEP_MS` in `dials_core.h`, `SWAP_MS` in `casedials.c` | build, put, dials off and on |
 | Icons | `ROW_ICONS`, `WEATHER_ICONS`, `ICON_CHARACTERS` | rebuild `casedials` (new glyphs become font characters) |
 | Text sizes and weights | the `canvas.text(...)` calls | rebuild `casedials` if a new size or weight appears |
