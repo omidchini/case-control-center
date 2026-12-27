@@ -121,7 +121,7 @@ reads near top speed at idle because a core reports only while awake), `cpu_busi
 board measures them), `ssd_1_temp`, `ssd_2_temp`, `system_temp`, `vrm_temp`, `chipset_temp`, `socket_temp`,
 `pcie_temp`, and per case fan header `System Fan #n rpm` and `System Fan #n duty`.
 
-`home`: `{"rooms": [[name, degrees or null], ...], "alerts": [[name, detail, "safety" or "house"], ...]}`.
+`home`: `{"rooms": [[name, degrees or null], ...], "alerts": [[name, detail, "safety", "held" or "house"], ...]}`.
 `weather`: `[temperature, condition, today's low, today's high]`, condition one of the keys of
 `layout.WEATHER_ICONS`.
 
@@ -160,13 +160,19 @@ board measures them), `ssd_1_temp`, `ssd_2_temp`, `system_temp`, `vrm_temp`, `ch
 - The token file must sit on the local disk: before sign-in, OneDrive and the like do not run, so a file they keep
   only online cannot be read.
 - `tools\home.py` reads `/api/states` every 30 s with a long-lived token of a Home Assistant user without admin
-  rights; stale after 300 s (rooms then show "-").
+  rights; stale after 300 s. Then, or when the first reading after a start fails, the rooms show "-" and the strip has an
+  alert of its own, "Home Assistant not read", with the reason and the time of the last reading ("No answer since
+  09:05, VPN on?": a VPN on the PC that takes the home's addresses is the usual cause). It tries again every 60 s and
+  the alert goes with the first answer.
 - Rooms: the entities listed under `home.rooms` in `settings.json`, in order, any number: the strip shows them in
   evenly filled pages of at most four (`ROOMS_PER_PAGE`), each room in a place of its own; every 8 s
   (`PAGE_SECONDS`) the names flip letter by letter to the next page's, like a split-flap board, and the
   temperatures count to theirs. A short last page leaves its last places blank.
 - Alerts: every `binary_sensor.alert_<key>` that is `on`; its detail is the state of `sensor.alert_<key>_detail`
-  ("none" means no detail). `device_class: safety` sorts first and shows in yellow with a warning icon. The strip shows
+  ("none" means no detail). `device_class: safety` sorts first and shows in red with a siren. One that Home Assistant
+  keeps on after its cause has ended says so in `sensor.alert_<key>_phase`: while that is "held", it comes after the
+  ongoing ones and shows in yellow with a warning sign; without that sensor, or with any other state, it counts as
+  ongoing. All others are white without an icon (`layout.ALERT_LOOKS`). The strip shows
   one open alert after each page of rooms, its name over its detail, each alert in turn (`layout.strip_turn`): 8 s
   (`PAGE_SECONDS`) a turn, of which the first 2 after rooms (`ROOMS_CLEAR_SECONDS`) and 3 after an alert
   (`ALERT_CLEAR_SECONDS`) let the last letters flip away before the next come.
@@ -478,6 +484,7 @@ causes: device searches writing where other chips sit, programs using the bus at
 - **Chart in memory only**, empty after a restart: a saved copy would mean regular disk writes.
 - **Top strip:** clock left, rooms in pages of four that flip like a split-flap board every 8 s, weather as an icon
   with today's high and low. Open alerts come in between the pages, one at a time, safety alerts first.
+  Red only for a safety alert that lasts, so red always means act now; a held one stays yellow, minor ones white.
   Pages, so every room stays reachable without crowding the strip. Flipping rather than sliding: a slide of the whole row stalled visibly
   whenever the screen fell behind (with busy values 8 to 13 % of its drawings came late), because the whole strip
   moved at once; a flip changes a few letters at a time in places that stay put, so a late drawing barely shows.
@@ -518,7 +525,7 @@ and needs only a task restart.
 | Part | Where | Needs |
 |---|---|---|
 | Panel shapes, positions, dot grid, side glow (the still background) | `layout.backdrop()`, `PANELS`, `BIG_CUT`, `SMALL_CUT`, `DOT_SPACING`, `BACKGROUND`, `GLOW`, `DOTS`, `FRAME`, `ACCENT`, `PANEL_TOP`, `PANEL_BOTTOM` in `tools\layout.py` | build, `put build\backdrop.rgb`, dials off and on |
-| Text colours, track colours, alarm yellow | `WHITE`, `GREY`, `TRACK`, `LINE`, `MINOR_TICK`, `ALARM` in `tools\layout.py` | restart |
+| Text colours, track colours, alert red and yellow | `WHITE`, `GREY`, `TRACK`, `LINE`, `MINOR_TICK`, `ONGOING`, `HELD` in `tools\layout.py` | restart |
 | Gradients of meters and bars | `HEAT` (temperatures, power) and `USE` (load, clock, memory, fans, threads) in `tools\layout.py`, 4 stops each | restart |
 | Chart | `CHART_SECONDS`, `CHART_STEP_SECONDS`, `CHART_INSET`, `CHART_FADE`, `CHART_FILL`, `CHART_LINE` | restart |
 | 5-minute marks | `MARK_COLOURS`, `MARK_LENGTH`, `MARK_WIDTH` | restart |

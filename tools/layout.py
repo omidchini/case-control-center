@@ -21,16 +21,18 @@ LOAD_ICON, POWER_ICON, CLOCK_ICON, MEMORY_ICON = "\uec49", "\ue945", "\ue916", "
 ROW_ICONS = {"POWER": POWER_ICON, "CLOCK": CLOCK_ICON, "RAM": MEMORY_ICON, "VRAM": MEMORY_ICON}
 SUN, CLOUD, SUN_AND_CLOUD, MOON, FOG = "\u2600", "\u2601", "\u26c5", "\U0001f319", "\U0001f32b"
 RAIN, SNOW, LIGHTNING, STORM, WARNING = "\U0001f327", "\U0001f328", "\U0001f329", "\u26c8", "\u26a0"
+SIREN = "\U0001f6a8"
 WEATHER_ICONS = {"sunny": SUN, "clear-night": MOON, "partlycloudy": SUN_AND_CLOUD, "cloudy": CLOUD, "fog": FOG,
                  "rainy": RAIN, "pouring": RAIN, "snowy": SNOW, "snowy-rainy": SNOW, "hail": STORM,
                  "lightning": LIGHTNING, "lightning-rainy": STORM, "windy": CLOUD, "windy-variant": CLOUD,
                  "exceptional": WARNING}
 ICON_CHARACTERS = {"Icons": (LOAD_ICON, POWER_ICON, CLOCK_ICON, MEMORY_ICON),
-                   "Symbols": tuple(sorted(set(WEATHER_ICONS.values())))}
+                   "Symbols": tuple(sorted({*WEATHER_ICONS.values(), WARNING, SIREN}))}
 ROW_ICON_SIZE, LOAD_ICON_SIZE, WEATHER_ICON_SIZE = 18, 16, 32
 WHITE, GREY, TRACK, LINE = (255, 255, 255, 255), (228, 200, 198, 255), (38, 6, 3, 235), (255, 255, 255, 45)
 MINOR_TICK = (228, 200, 198, 120)
-ALARM = (255, 225, 90, 255)
+ONGOING, HELD = (255, 70, 50, 255), (255, 225, 90, 255)
+ALERT_LOOKS = {"safety": (ONGOING, SIREN), "held": (HELD, WARNING), "house": (WHITE, "")}
 MARK_COLOURS = ((150, 125, 122, 255), (255, 180, 40, 255), WHITE)
 HEAT = ((0.0, (245, 190, 95)), (0.45, (250, 160, 55)), (0.7, (255, 115, 45)), (1.0, (255, 55, 45)))
 USE = ((0.0, (175, 110, 40)), (0.45, (235, 170, 70)), (0.75, (255, 210, 150)), (1.0, (255, 243, 230)))
@@ -357,19 +359,19 @@ def rooms(canvas, left, right, measured, pages, page):
 
 
 def open_alert(canvas, left, right, alert, shows):
-    """An alert's name over its detail; a safety one in yellow with a warning icon left of its name. A long detail list
-    shortens to its worst item, then goes. While it does not show, its places stay, blank and in its colour, so its
-    letters flip in and away."""
-    name, detail, severity = alert or ("", "", "")
-    x, safety = (left + right) / 2, severity == "safety"
-    icon_room = canvas.text_width(WARNING, ALERT_ICON_SIZE, "Symbols") + ALERT_ICON_GAP
+    """An alert's name over its detail; a safety one in red with a siren left of its name while it lasts, in yellow
+    with a warning sign once it is only held. A long detail list shortens to its worst item, then goes. While it does
+    not show, its places stay, blank and in its colour, so its letters flip in and away."""
+    name, detail, severity = alert or ("", "", "house")
+    x, (colour, icon) = (left + right) / 2, ALERT_LOOKS[severity]
+    icon_room = max(canvas.text_width(sign, ALERT_ICON_SIZE, "Symbols") for sign in (SIREN, WARNING)) + ALERT_ICON_GAP
     cells = int((right - left - 2 * icon_room) / canvas.text_width(" ", ALERT_SIZE, SPLIT_FLAP))
     detail = next(shorter for shorter in (detail, detail.split(",")[0], "") if len(shorter) <= cells)
     if not shows:
         name = detail = ""
-    first_letter = flap_text(canvas, x, ALERT_NAME_Y, name.upper(), cells, ALERT_SIZE, ALARM if safety else WHITE)
+    first_letter = flap_text(canvas, x, ALERT_NAME_Y, name.upper(), cells, ALERT_SIZE, colour)
     flap_text(canvas, x, ALERT_DETAIL_Y, detail.upper(), cells, ALERT_SIZE, GREY)
-    canvas.text((first_letter - ALERT_ICON_GAP, ALERT_NAME_Y), WARNING if safety and shows else "", ALERT_ICON_SIZE, ALARM, "rm",
+    canvas.text((first_letter - ALERT_ICON_GAP, ALERT_NAME_Y), icon if shows else "", ALERT_ICON_SIZE, colour, "rm",
                 "Symbols")
 
 

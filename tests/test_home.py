@@ -1,8 +1,10 @@
 """Tests for the Home Assistant summary (tools/home.py) and how the top strip uses it (tools/layout.py)."""
 import re
 import unittest
+import urllib.error
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 import setup_tools  # noqa: E402,F401
 import home  # noqa: E402
@@ -33,6 +35,83 @@ class SummaryTest(unittest.TestCase):
                   state("binary_sensor.door", "on", friendly_name="Door")]
         self.assertEqual(home.summary(states, {})["alerts"],
                          [["Low heating water pressure", "", "safety"], ["Damp room", "Bath 64 %", "house"]])
+
+    def test_a_safety_alert_kept_after_its_cause_ended_is_held_and_comes_after_the_ongoing_ones(self):
+        def severities(phase):
+            states = [state("binary_sensor.alert_a_pressure", "on", friendly_name="A pressure", device_class="safety"),
+                      state("sensor.alert_a_pressure_phase", phase),
+                      state("binary_sensor.alert_b_door", "on", friendly_name="B door", device_class="safety"),
+                      state("binary_sensor.alert_a_damp_room", "on", friendly_name="A damp room")]
+            return [(name, severity) for name, _, severity in home.summary(states, {})["alerts"]]
+        self.assertEqual(severities("held"), [("B door", "safety"), ("A pressure", "held"), ("A damp room", "house")])
+        for phase in ("now", "none", "unknown", "unavailable"):
+            self.assertEqual(severities(phase),
+                             [("A pressure", "safety"), ("B door", "safety"), ("A damp room", "house")], phase)
+
+
+class LostConnectionTest(unittest.TestCase):
+    """Home, read by hand instead of by its thread, with a clock the tests move."""
+    ANSWER = [state("sensor.living", "22.5"), state("sensor.kitchen", "21.4"), state("sensor.cellar", "14.0"),
+              state("binary_sensor.alert_stale_air", "on", friendly_name="Stale air")]
+    READ = {"rooms": [["LIVING", 22.5], ["KITCHEN", 21.4], ["CELLAR", 14.0]], "alerts": [["Stale air", "", "house"]]}
+    NO_ROOMS = [["LIVING", None], ["KITCHEN", None], ["CELLAR", None]]
+
+    def setUp(self):
+        self.seconds = 10_000.0
+        self.answer = mock.Mock(return_value=self.ANSWER)
+        for target, replacement in ((home.time, {"monotonic": lambda: self.seconds}),
+                                    (home.threading, {"Thread": mock.Mock()}),
+                                    (home.settings, {"section": lambda name: {"url": "http://ha", "rooms": ROOMS}}),
+                                    (home.Home, {"_states": lambda _: self.answer()}),
+                                    (home, {"datetime": mock.Mock(now=lambda: datetime(2026, 12, 12, 9, 5))})):
+            patch = mock.patch.multiple(target, **replacement)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.home = home.Home()
+
+    def fail(self, error):
+        self.answer.side_effect = error
+        with self.assertLogs(level="WARNING"):
+            self.home.read()
+
+    def test_a_short_loss_keeps_the_last_reading(self):
+        self.home.read()
+        self.fail(TimeoutError("timed out"))
+        self.seconds += home.STALE_SECONDS - 1
+        self.assertEqual(self.home.current(), self.READ)
+
+    def test_a_longer_loss_shows_as_an_alert_until_home_assistant_is_read_again(self):
+        self.home.read()
+        self.fail(urllib.error.URLError("timed out"))
+        self.seconds += home.STALE_SECONDS
+        self.assertEqual(self.home.current(), {"rooms": self.NO_ROOMS, "alerts": [
+            ["Home Assistant not read", "No answer since 09:05, VPN on?", "house"]]})
+        self.answer.side_effect = None
+        self.home.read()
+        self.assertEqual(self.home.current(), self.READ)
+
+    def test_a_loss_from_the_start_shows_after_the_first_failed_reading(self):
+        self.assertEqual(self.home.current(), {"rooms": self.NO_ROOMS, "alerts": []})
+        self.fail(TimeoutError("timed out"))
+        self.assertEqual(self.home.current()["alerts"], [["Home Assistant not read", "No answer, VPN on?", "house"]])
+
+    def test_only_a_missing_answer_points_to_the_vpn(self):
+        refused = urllib.error.HTTPError("http://ha", 401, "Unauthorized", None, None)
+        for error, reason in ((refused, "Error 401"), (FileNotFoundError("ha-token"), "Token file missing"),
+                              (ValueError("no JSON"), "Unreadable answer")):
+            self.fail(error)
+            self.assertEqual(self.home.current()["alerts"][0][1], reason)
+
+    def test_the_whole_detail_fits_on_the_strip(self):
+        self.home.read()
+        self.fail(TimeoutError("timed out"))
+        self.seconds += home.STALE_SECONDS
+        shown = [text[-1].strip() for text in StripTest().alert(self.home.current()["alerts"])]
+        self.assertEqual(shown, ["", "HOME ASSISTANT NOT READ", "NO ANSWER SINCE 09:05, VPN ON?"])
+
+    def test_nothing_without_home_assistant_in_the_settings(self):
+        with mock.patch.object(home.settings, "section", lambda name: None):
+            self.assertIsNone(home.Home().current())
 
 
 class StripTest(unittest.TestCase):
@@ -71,7 +150,7 @@ class StripTest(unittest.TestCase):
     def test_open_alerts_come_in_between_the_room_pages(self):
         alerts = [["Low pressure", "", "safety"], ["Stale air", "", "house"]]
         self.assertEqual([self.strip_words(alerts, turn) for turn in range(5)],
-                         [["LIVING", "BATH", "HALL"], [layout.WARNING, "LOW", "PRESSURE"],
+                         [["LIVING", "BATH", "HALL"], [layout.SIREN, "LOW", "PRESSURE"],
                           ["ATTIC", "CELLAR", "PORCH"], ["STALE", "AIR"], ["LIVING", "BATH", "HALL"]])
 
     def test_the_letters_flip_away_before_the_next_ones_come(self):
@@ -120,14 +199,25 @@ class StripTest(unittest.TestCase):
                          [["PUMP", "0 RPM"], ["LOW HEATING WATER PRESSURE", "1.0 BAR"], ["DAMP ROOM", "BATH 64 %"],
                           ["STALE AIR", "BEDROOM 1474"], ["PUMP", "0 RPM"]])
 
-    def test_only_a_safety_alert_has_a_warning_icon_just_left_of_its_name(self):
-        alerts = [["Low heating water pressure", "1.0 bar", "safety"], ["Stale air", "Bedroom 1474", "house"]]
-        icon, name, _ = self.alert(alerts)
-        self.assertEqual((icon[3], icon[6]), ("Symbols", layout.WARNING))
-        first_letter = float(name[0]) + layout.Canvas().text_width(
-            " " * (len(name[6]) - len(name[6].lstrip())), layout.ALERT_SIZE, layout.SPLIT_FLAP)
-        self.assertAlmostEqual(first_letter - float(icon[0]), layout.ALERT_ICON_GAP, delta=0.2)
-        self.assertEqual(self.alert(alerts, 1)[0][6], "")
+    def test_an_ongoing_safety_alert_is_red_with_a_siren_a_held_one_yellow_with_a_warning_sign(self):
+        alerts = [["Front door not locked", "", "safety"], ["Low heating water pressure", "1.2 bar", "held"],
+                  ["Stale air", "Bedroom 1474", "house"]]
+        for number, (icon_shown, colour) in enumerate([(layout.SIREN, layout.ONGOING), (layout.WARNING, layout.HELD),
+                                                       ("", layout.WHITE)]):
+            icon, name, detail = self.alert(alerts, number)
+            self.assertEqual((icon[3], icon[6]), ("Symbols", icon_shown))
+            self.assertEqual((icon[5], name[5], detail[5]),
+                             tuple("".join(f"{part:02x}" for part in shade) for shade in (colour, colour, layout.GREY)))
+
+    def test_an_alerts_icon_sits_just_left_of_its_name(self):
+        for severity in ("safety", "held"):
+            icon, name, _ = self.alert([["Low heating water pressure", "1.0 bar", severity]])
+            first_letter = float(name[0]) + layout.Canvas().text_width(
+                " " * (len(name[6]) - len(name[6].lstrip())), layout.ALERT_SIZE, layout.SPLIT_FLAP)
+            self.assertAlmostEqual(first_letter - float(icon[0]), layout.ALERT_ICON_GAP, delta=0.2)
+
+    def test_the_screens_fonts_hold_every_alert_icon(self):
+        self.assertTrue({layout.SIREN, layout.WARNING} <= set(layout.ICON_CHARACTERS["Symbols"]))
 
     def test_the_next_alert_flips_in_the_same_place(self):
         alerts = [["Low heating water pressure", "1.0 bar", "safety"], ["Stale air", "Bedroom 1474", "house"]]
