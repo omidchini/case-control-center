@@ -334,6 +334,11 @@ Download Waveshare's "5inch-USB-Monitor-Windows-V2.25" image from the
 card, write the image with Win32DiskImager and click Verify Only, put the card back in the screen. If you turned
 off PCMonitor's scheduled tasks on the PC, turn them back on.
 
+## Say thanks
+
+This is free and stays free. If it helped you and you want to buy me a coffee:
+[ko-fi.com/omidchini](https://ko-fi.com/omidchini). It buys no support, no promises and no licence for commercial use.
+
 ## Licence and credits
 
 This project is under the [PolyForm Noncommercial License 1.0.0](LICENSE): free to use, change and share for any
